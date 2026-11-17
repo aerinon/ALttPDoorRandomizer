@@ -319,14 +319,17 @@ class RoomHeader:
 		self.tag1 = byte_array[5]
 		self.tag2 = byte_array[6]
 
-	def write_to_rom(self, rom, base_address):
-		room_offset = self.room_id*14
+	# 32 bytes per room; bytes 0x10-0x13 are the room's sprite sheets, read indoors
+	def write_to_rom(self, rom, base_address, sheet=None):
+		room_offset = self.room_id*32
 		rom.write_byte(base_address + room_offset + 0, self.byte_0)
 		rom.write_byte(base_address + room_offset + 2, self.block_set)
 		rom.write_byte(base_address + room_offset + 3, self.sprite_sheet)
 		rom.write_byte(base_address + room_offset + 4, self.effect)
 		rom.write_byte(base_address + room_offset + 5, self.tag1)
 		rom.write_byte(base_address + room_offset + 6, self.tag2)
+		if sheet:
+			rom.write_bytes(base_address + room_offset + 0x10, sheet.sub_groups)
 
 
 def init_room_headers():

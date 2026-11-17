@@ -60,14 +60,16 @@ class DataTables:
             choice = SheetChoice(tuple(item['slots']), item['assignments'], item['weight'])
             self.sheet_choices.append(choice)
 
+    def write_room_headers(self, rom):
+        for header in self.room_headers.values():
+            sheet = self.sprite_sheets.get(header.sprite_sheet + 0x40)
+            header.write_to_rom(rom, snes_to_pc(0x358000), sheet)  # bank 35, roomheaders.asm
+
     def write_to_rom(self, rom, colorize_pots=False, increase_bush_sprite_chance=False):
         if self.pot_secret_table.size() > 0x11c0:
             raise Exception('Pot table is too big for current area')
         self.pot_secret_table.write_pot_data_to_rom(rom, colorize_pots, self)
-        for room_id, header in self.room_headers.items():
-            data_location = (0x30DA00 + room_id * 14) & 0xFFFF
-            rom.write_bytes(snes_to_pc(0x04F1E2) + room_id * 2, int16_as_bytes(data_location))
-            header.write_to_rom(rom, snes_to_pc(0x30DA00))  # new header table, bank30, tables.asm
+        self.write_room_headers(rom)
         room_start_address = 0x378000
         for room_id, room in self.room_list.items():
             rom.write_bytes(snes_to_pc(0x1F8000 + room_id * 3), int24_as_bytes(room_start_address))
