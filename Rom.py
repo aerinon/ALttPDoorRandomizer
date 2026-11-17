@@ -46,6 +46,8 @@ from source.enemizer.Enemizer import write_enemy_shuffle_settings
 JAP10HASH = '03a63945398191337e896e5771f77173'
 RANDOMIZERBASEHASH = '108f81661dffa86042db9951fbb4d873'
 
+old_man_sq_modes = {'vanilla': 0, 'two_options': 1, 'three_options': 2}  # OldManSqChange values
+
 
 class JsonRom(object):
 
@@ -815,6 +817,7 @@ def patch_rom(world, rom, player, team, is_mystery=False):
     # set light cones
     lamp_cone_flags = (0x1 if world.sewer_light_cone[player] else 0) | (0x10 if world.free_lamp_cone[player] else 0)
     rom.write_byte(0x180038, lamp_cone_flags)
+    rom.write_byte(0x187033, old_man_sq_modes[world.old_man_sq[player]])  # OldManSqChange
 
     GREEN_TWENTY_RUPEES = 0x47
     TRIFORCE_PIECE = ItemFactory('Triforce Piece', player).code

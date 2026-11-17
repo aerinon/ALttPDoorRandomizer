@@ -422,6 +422,7 @@ class CustomSettings(object):
             settings_dict[p]['intensity'] = world.intensity[p]
             settings_dict[p]['dungeon_shuffle_algorithm'] = world.dungeon_shuffle_algorithm[p]
             settings_dict[p]['dungeon_bias'] = world.dungeon_bias[p]
+            settings_dict[p]['old_man_sq'] = world.old_man_sq[p]
             settings_dict[p]['door_type_mode'] = world.door_type_mode[p]
             settings_dict[p]['door_type_distribution'] = world.door_type_distribution[p]
             settings_dict[p]['trap_door_mode'] = world.trap_door_mode[p]

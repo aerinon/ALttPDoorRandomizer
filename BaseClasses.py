@@ -154,6 +154,7 @@ class World(object):
 
             set_player_attr('dungeon_shuffle_algorithm', 'classic')
             set_player_attr('dungeon_bias', 'Hyrule Castle')
+            set_player_attr('old_man_sq', 'vanilla')
             set_player_attr('smaller_dungeon_gen', False)
             set_player_attr('decoupledoors', False)
             set_player_attr('door_self_loops', False)
@@ -2717,6 +2718,7 @@ class Spoiler(object):
                          'door_shuffle': self.world.doorShuffle,
                          'dungeon_shuffle_algorithm': self.world.dungeon_shuffle_algorithm,
                          'dungeon_bias': self.world.dungeon_bias,
+                         'old_man_sq': self.world.old_man_sq,
                          'intensity': self.world.intensity,
                          'door_type_mode': self.world.door_type_mode,
                          'door_type_distribution': self.world.door_type_distribution,
@@ -2974,6 +2976,8 @@ class Spoiler(object):
                     outfile.write(f"Small Key shuffle:               {self.metadata['keyshuffle'][player]}\n")
                     outfile.write('Big Key shuffle:                 %s\n' % ('Yes' if self.metadata['bigkeyshuffle'][player] else 'No'))
                     outfile.write(f"Key Logic Algorithm:'            {self.metadata['key_logic'][player]}\n")
+                    if self.metadata['old_man_sq'][player] != 'vanilla':
+                        outfile.write(f"Old Man S&Q:                     {self.metadata['old_man_sq'][player]}\n")
                     outfile.write('Door Shuffle:                    %s\n' % self.metadata['door_shuffle'][player])
                     if self.metadata['door_shuffle'][player] != 'vanilla':
                         outfile.write(f"Dungeon Shuffle Algorithm:       {self.metadata['dungeon_shuffle_algorithm'][player]}\n")

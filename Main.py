@@ -19,7 +19,7 @@ from OverworldGlitchRules import create_owg_connections
 from PotShuffle import shuffle_pots, shuffle_pot_switches
 from Regions import create_regions, create_shops, mark_light_dark_world_regions, create_dungeon_regions, adjust_locations
 from OverworldShuffle import link_overworld, create_dynamic_exits
-from Rom import patch_rom, patch_race_rom, apply_rom_settings, LocalRom, JsonRom, get_hash_string
+from Rom import patch_rom, patch_race_rom, apply_rom_settings, LocalRom, JsonRom, get_hash_string, old_man_sq_modes
 from Doors import create_doors
 from DoorShuffle import link_doors, connect_portal, link_doors_prep, link_doors_prototype
 from RoomData import create_rooms
@@ -113,12 +113,14 @@ def main(args, seed=None, fish=None, progress=None):
     set_world_options(world, args, fish)
 
     # custom settings - these haven't been promoted to full settings yet
-    in_progress_settings = ['force_enemy', 'free_lamp_cone', 'dungeon_bias']
+    in_progress_settings = ['force_enemy', 'free_lamp_cone', 'dungeon_bias', 'old_man_sq']
     for player in range(1, world.players + 1):
         for setting in in_progress_settings:
             if world.customizer and world.customizer.has_setting(player, setting):
                 getattr(world, setting)[player] = world.customizer.get_setting(player, setting)
         resolve_dungeon_bias(world, player)
+        if world.old_man_sq[player] not in old_man_sq_modes:
+            raise ValueError(f'Unknown old_man_sq {world.old_man_sq[player]!r}: use {", ".join(old_man_sq_modes)}')
 
     logger.info(
       world.fish.translate("cli","cli","app.title") + "\n",
@@ -557,6 +559,7 @@ def copy_world(world):
     ret.flute_mode = world.flute_mode.copy()
     ret.bow_mode = world.bow_mode.copy()
     ret.free_lamp_cone = world.free_lamp_cone.copy()
+    ret.old_man_sq = world.old_man_sq.copy()
     ret.crystals_needed_for_ganon = world.crystals_needed_for_ganon.copy()
     ret.crystals_needed_for_gt = world.crystals_needed_for_gt.copy()
     ret.crystals_ganon_orig = world.crystals_ganon_orig.copy()
