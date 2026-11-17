@@ -936,23 +936,18 @@ def find_contradiction_in_rules(rules, num_to_choose, bk_location, excluded=froz
 
     all_locations = sorted(all_locations, key=lambda loc: frequency[loc], reverse=True)
 
-    def can_satisfy(chosen_set, remaining_set):
-        """Check if any extension of mask can satisfy constraints"""
+    def can_satisfy(chosen_set, remaining_set, left_to_choose):
+        """Check if any extension of chosen_set can satisfy constraints"""
         if len(chosen_set) > number_allowed:
             return False
 
         for r in rules:
             check_set = r.check_locations_wo_bk if r.bk_conditional_set else r.check_locations_w_bk
             check_amt = r.needed_keys_wo_bk if r.bk_conditional_set else r.needed_keys_w_bk
-
-            # Already satisfied in this constraint
-            chosen_met = chosen_set.intersection(check_set)
-
-            # Remaining unassigned locations in this constraint
-            remaining_left = remaining_set.intersection(check_set)
-
-            # Can't satisfy this constraint
-            if len(chosen_met) + len(remaining_set) < check_amt:
+            chosen_met = len(chosen_set.intersection(check_set))
+            # at most left_to_choose more keys, and only in this rule's unassigned locations
+            reachable = min(len(remaining_set.intersection(check_set)), left_to_choose)
+            if chosen_met + reachable < check_amt:
                 return False
 
         return True
@@ -969,7 +964,7 @@ def find_contradiction_in_rules(rules, num_to_choose, bk_location, excluded=froz
 
         # pruning step, check if we can still satisfy all rules
         remaining_set = set(all_locations[var_idx:])
-        if not can_satisfy(chosen_set, remaining_set):
+        if not can_satisfy(chosen_set, remaining_set, left_to_choose):
             return None
 
         # Prefer fewer chosen locations
