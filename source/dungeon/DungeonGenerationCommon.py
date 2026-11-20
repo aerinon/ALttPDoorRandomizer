@@ -394,6 +394,8 @@ class DungeonBuilder(object):
         self.location_set = set()
         self.key_drop_cnt = 0
         self.standard_reserved = None  # standard mode, Hyrule Castle: escape locations reserved while choosing key doors
+        self.escape_needs = None  # standard mode, Hyrule Castle: what the escape needs (EscapeNeeds.escape_needs)
+        self.escape_uncle = None  # standard mode, Hyrule Castle: the escape item Link's Uncle must hold, if any
         self.dungeon_items = None  # during fill how many dungeon items are left
         self.free_items = None  # during fill how many dungeon items are left
         self.bk_required = False

@@ -1,6 +1,7 @@
 import collections
 import logging
 from collections import deque
+from contextlib import contextmanager
 
 import OverworldGlitchRules
 from BaseClasses import CollectionState, RegionType, DoorType, Entrance, CrystalBarrier, KeyRuleType, LocationType
@@ -18,8 +19,8 @@ from source.enemizer.EnemyLogic import defeat_rule_multiple
 from source.dungeon.DropPortals import is_drop_portal, is_lobby_portal
 
 
-def set_rules(world, player):
-
+def set_rules(world, player, key_rules=True):
+    """key_rules=False leaves out the key door rules (escape_needs counts with every key held)."""
     if world.logic[player] == 'nologic':
         logging.getLogger('').info('WARNING! Seeds generated under this logic often require major glitches and may be impossible!')
         world.get_region('Menu', player).can_reach_private = lambda state: True
@@ -27,7 +28,7 @@ def set_rules(world, player):
             exit.hide_path = True
         return
 
-    global_rules(world, player)
+    global_rules(world, player, key_rules)
     ow_inverted_rules(world, player)
 
     if world.swords[player] == 'swordless':
@@ -55,7 +56,7 @@ def set_rules(world, player):
         standard_rules(world, player)
     else:
         misc_key_rules(world, player)
-    if world.key_logic_algorithm[player] == 'static':
+    if world.key_logic_algorithm[player] == 'static' and key_rules:
         from source.dungeon.StaticKeyLogic import set_static_key_rules
         set_static_key_rules(world, player)
 
@@ -100,6 +101,37 @@ def set_rules(world, player):
 
     if world.mode[player] != 'inverted' and world.logic[player] in ['owglitches', 'hybridglitches']:
         add_rule(world.get_entrance('Ganons Tower', player), lambda state: state.world.get_entrance('Ganons Tower Ascent', player).can_reach(state), 'or')
+
+
+RULE_ATTRIBUTES = ('access_rule', 'verbose_rule', 'item_rule', 'always_allow', 'hide_path')
+
+
+@contextmanager
+def rules_sandbox(world, player):
+    """Rules set inside are undone on exit: every rule, the connections set_rules adds, and the entrance cache."""
+    regions = [r for r in world.regions if r.player == player]
+    exits = {r: list(r.exits) for r in regions}
+    entrances = {r: list(r.entrances) for r in regions}
+    spots = [e for r in regions for e in r.exits] + [loc for r in regions for loc in r.locations]
+    rules = [(spot, {a: spot.__dict__[a] for a in RULE_ATTRIBUTES if a in spot.__dict__}) for spot in spots]
+    menu = world.get_region('Menu', player)
+    reach = menu.__dict__.get('can_reach_private')
+    cache = dict(world._entrance_cache)
+    try:
+        yield
+    finally:
+        for spot, kept in rules:
+            for a in RULE_ATTRIBUTES:
+                spot.__dict__.pop(a, None)
+            spot.__dict__.update(kept)
+        for r in regions:
+            r.exits[:], r.entrances[:] = exits[r], entrances[r]
+        if reach is None:
+            menu.__dict__.pop('can_reach_private', None)
+        else:
+            menu.can_reach_private = reach
+        world._entrance_cache.clear()
+        world._entrance_cache.update(cache)
 
 
 def mirrorless_path_to_castle_courtyard(world, player):
@@ -168,7 +200,7 @@ def item_name(state, location, player):
     return (location.item.name, location.item.player)
 
 
-def global_rules(world, player):
+def global_rules(world, player, key_rules=True):
     # ganon can only carry triforce
     add_item_rule(world.get_location('Ganon', player), lambda item: item.name == 'Triforce' and item.player == player)
 
@@ -785,10 +817,10 @@ def global_rules(world, player):
     set_rule(world.get_entrance('GT Crystal Conveyor Corner to Left', player), lambda state: state.can_use_bombs(player) or state.has('Cane of Somaria', player))
     set_rule(world.get_entrance('GT Crystal Circles to Ranged Crystal', player), lambda state: state.can_hit_crystal_through_barrier(player) or state.has_blunt_weapon(player) or state.has('Cane of Byrna', player)) # or state.has_beam_sword(player)
 
-    add_key_logic_rules(world, player)
-
-    if world.logic[player] == 'hybridglitches':
-        add_hmg_key_logic_rules(world, player)
+    if key_rules:
+        add_key_logic_rules(world, player)
+        if world.logic[player] == 'hybridglitches':
+            add_hmg_key_logic_rules(world, player)
     # End of door rando rules.
 
     if world.restrict_boss_items[player] != 'none':

@@ -21,6 +21,7 @@ from source.dungeon.NewKeyLogic import analyze_dungeon, calc_extras, uses_fast_k
 from source.dungeon.KeyPlacement import create_exhaustive_placement_rules, important_location
 from source.dungeon.DungeonGenerationCommon import special_bk_regions, uniform_distribute, proportional_distribute
 from source.dungeon.DropPortals import outside_parent, entered_from_outside, is_outside
+from source.dungeon.EscapeNeeds import escape_needs, uncle_weapons
 
 
 def shuffle_small_key_doors(door_type_pools, used_doors, start_regions_map, all_custom, world, player):
@@ -167,13 +168,13 @@ def shuffle_small_key_doors(door_type_pools, used_doors, start_regions_map, all_
 
 def keep_key_door_layout(builder, world, player):
     return (builder.key_doors_num, builder.key_door_proposal, world.key_logic[player][builder.name],
-            world.key_layout[player][builder.name], builder.standard_reserved,
+            world.key_layout[player][builder.name], builder.standard_reserved, builder.escape_uncle,
             set(world.item_pool_config.reserved_locations[player]))
 
 
 def restore_key_door_layout(kept, builder, world, player):
     (builder.key_doors_num, builder.key_door_proposal, world.key_logic[player][builder.name],
-     world.key_layout[player][builder.name], builder.standard_reserved, reserved) = kept
+     world.key_layout[player][builder.name], builder.standard_reserved, builder.escape_uncle, reserved) = kept
     world.item_pool_config.reserved_locations[player].intersection_update(reserved)
 
 
@@ -744,27 +745,65 @@ def log_placement_rules(d_name, key_logic, logger):
 
 
 
-STANDARD_ESCAPE_KEY_DOORS_PER_RESERVED = 5  # one escape location kept free of dungeon items per this many key doors
-
-
 def needs_standard_escape_reservation(builder, world, player):
     return (world.mode[player] == 'standard' and builder.name == 'Hyrule Castle'
             and world.doorShuffle[player] not in ['vanilla', 'basic'])
 
 
-def choose_standard_escape_reservation(key_layout, proposal, world, player):
-    """Escape locations kept free of dungeon items (room for required items early), chosen among the locations this
-    proposal leaves reachable without keys, so the key layout is checked with them excluded."""
-    wanted = len(proposal) // STANDARD_ESCAPE_KEY_DOORS_PER_RESERVED
+def choose_standard_escape_reservation(key_layout, needs, world, player):
+    """A spot for each item the escape needs (escape_needs), reachable with the items before it and, under this
+    proposal, without keys. Escape spots chosen are kept free of dungeon items, so the key layout is checked with
+    them excluded; spots outside dungeons need no reservation. Link's Uncle (whose escape weapon is chosen later)
+    is used only when nothing else fits: it takes one needed item it may hold (uncle_weapons), which generate_itempool
+    then gives it. Returns the escape spots, whether every item got a spot, and the item Link's Uncle must hold (or
+    None)."""
+    from ItemList import event_placements
+    if needs is None:
+        return set(), True, None
     start_counter = next(iter(key_layout.key_counters.values()))  # no key doors opened
-    candidates = sorted((loc for loc in start_counter.free_locations
-                         if loc.item is None and not reserved_location(loc, world, player)), key=lambda loc: loc.name)
-    return set(random.sample(candidates, min(wanted, len(candidates))))
+    inside = {loc for loc in start_counter.free_locations if loc.item is None and not reserved_location(loc, world, player)}
+    events = {name for name, _ in event_placements(world, player)}
+    outside = {loc for reach in needs.reach for loc in reach
+               if loc.player == player and loc.parent_region.dungeon is None and loc.item is None and not loc.locked
+               and loc.type == LocationType.Normal and loc.name not in events
+               and loc.name != "Link's Uncle"}  # the escape weapon goes there
+
+    def assign(uncle_takes):
+        chosen = []
+        for k, reach in enumerate(needs.reach):  # nested, so choosing in gate order never takes a later item's only spot
+            if k == uncle_takes:
+                chosen.append(uncle)
+                continue
+            options = sorted((loc for loc in (inside | outside) & reach if loc not in chosen), key=lambda loc: loc.name)
+            if not options:
+                return chosen, False
+            chosen.append(random.choice(options))
+        return chosen, True
+    chosen, fits = assign(None)
+    uncle_item = None
+    if not fits:
+        uncle = world.get_location("Link's Uncle", player)
+        weapons = uncle_weapons(world, player) or []
+        takers = [k for k, item in enumerate(needs.items) if item in weapons and uncle in needs.reach[k]]
+        random.shuffle(takers)
+        for k in takers:
+            with_uncle, fits = assign(k)
+            if fits:
+                chosen, uncle_item = with_uncle, needs.items[k]
+                break
+    return {loc for loc in chosen if loc in inside}, fits, uncle_item
 
 
 def exhaustive_key_logic_algorithm(builder, key_door_pool, key_doors_needed, start_regions, event_starts, custom, world, player):
     logging.getLogger('').debug(f'Exhaustive: {builder.name}. {key_doors_needed} key doors')
     escape_reservation = needs_standard_escape_reservation(builder, world, player)
+    needs = escape_needs(world, player) if escape_reservation else None
+    builder.escape_needs = needs
+    if needs is not None:
+        # removing key doors only widens the keyless reach: if the reservation misses with none, it misses with any
+        keyless = _key_layout_setup(builder, event_starts, player, list(custom), start_regions, world)
+        if not choose_standard_escape_reservation(keyless, needs, world, player)[1]:
+            key_doors_needed = 0
     while key_doors_needed >= 0:
         combinations = ncr(len(key_door_pool), key_doors_needed)
         sample_list = build_sample_list(combinations, 10000)
@@ -780,7 +819,12 @@ def exhaustive_key_logic_algorithm(builder, key_door_pool, key_doors_needed, sta
             proposal.extend(custom)
 
             key_layout = _key_layout_setup(builder, event_starts, player, proposal, start_regions, world)
-            reserved = choose_standard_escape_reservation(key_layout, proposal, world, player) if escape_reservation else set()
+            reserved, fits, uncle = (choose_standard_escape_reservation(key_layout, needs, world, player)
+                                     if escape_reservation else (set(), True, None))
+            if not fits and key_doors_needed > 0:  # with no key doors left to drop, fill reports what fails
+                contradiction_exists = True
+                itr += 1
+                continue
             if bk_restrictions is None:
                 bk_restrictions = determine_big_key_logic(key_layout, world, player)
             proposed_bk_restrictions = bk_restrictions.copy()
@@ -807,8 +851,12 @@ def exhaustive_key_logic_algorithm(builder, key_door_pool, key_doors_needed, sta
             # found a good proposal
             if escape_reservation:
                 builder.standard_reserved = sorted(loc.name for loc in reserved)
+                builder.escape_uncle = uncle if fits else None
                 world.item_pool_config.reserved_locations[player].update(builder.standard_reserved)
             return proposal, proposed_bk_restrictions
+        if key_doors_needed == 0 and needs is not None:  # last resort: no reservation, fill reports what fails
+            needs = None
+            continue
         key_doors_needed -= 1  # lower the key door count and try agin
     raise Exception(f'No valid key door layout found for {builder.name} with {key_doors_needed} key doors')
 

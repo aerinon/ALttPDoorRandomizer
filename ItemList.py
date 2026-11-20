@@ -12,6 +12,7 @@ from Items import ItemFactory
 from source.dungeon.EnemyList import add_drop_contents
 from source.overworld.EntranceShuffle2 import exit_ids, door_addresses
 from source.item.FillUtil import trash_items, pot_items
+from source.dungeon.EscapeNeeds import uncle_pool_item
 
 import source.classes.constants as CONST
 
@@ -181,6 +182,33 @@ def get_custom_array_key(item):
   return key
 
 
+# event items, each locked at its location; Zelda's only in standard
+EVENT_PLACEMENTS = [
+    ('Agahnim 1', 'Beat Agahnim 1'),
+    ('Agahnim 2', 'Beat Agahnim 2'),
+    ('Dark Blacksmith Ruins', 'Pick Up Purple Chest'),
+    ('Frog', 'Get Frog'),
+    ('Missing Smith', 'Return Smith'),
+    ('Floodgate', 'Open Floodgate'),
+    ('Trench 1 Switch', 'Trench 1 Filled'),
+    ('Trench 2 Switch', 'Trench 2 Filled'),
+    ('Swamp Drain', 'Drained Swamp'),
+    ('Attic Cracked Floor', 'Shining Light'),
+    ('Suspicious Maiden', 'Maiden Rescued'),
+    ('Revealing Light', 'Maiden Unmasked'),
+    ('Ice Block Drop', 'Convenient Block'),
+    ('Skull Star Tile', 'Hidden Pits'),
+]
+STANDARD_EVENT_PLACEMENTS = [
+    ('Zelda Pickup', 'Zelda Herself'),
+    ('Zelda Drop Off', 'Zelda Delivered'),
+]
+
+
+def event_placements(world, player):
+    return EVENT_PLACEMENTS + (STANDARD_EVENT_PLACEMENTS if world.mode[player] == 'standard' else [])
+
+
 def generate_itempool(world, player):
     if (world.difficulty[player] not in ['normal', 'hard', 'expert']
        or world.goal[player] not in ['ganon', 'pedestal', 'dungeons', 'triforcehunt', 'trinity', 'crystals',
@@ -213,55 +241,10 @@ def generate_itempool(world, player):
 
     world.get_location('Ganon', player).event = True
     world.get_location('Ganon', player).locked = True
-    world.push_item(world.get_location('Agahnim 1', player), ItemFactory('Beat Agahnim 1', player), False)
-    world.get_location('Agahnim 1', player).event = True
-    world.get_location('Agahnim 1', player).locked = True
-    world.push_item(world.get_location('Agahnim 2', player), ItemFactory('Beat Agahnim 2', player), False)
-    world.get_location('Agahnim 2', player).event = True
-    world.get_location('Agahnim 2', player).locked = True
-    world.push_item(world.get_location('Dark Blacksmith Ruins', player), ItemFactory('Pick Up Purple Chest', player), False)
-    world.get_location('Dark Blacksmith Ruins', player).event = True
-    world.get_location('Dark Blacksmith Ruins', player).locked = True
-    world.push_item(world.get_location('Frog', player), ItemFactory('Get Frog', player), False)
-    world.get_location('Frog', player).event = True
-    world.get_location('Frog', player).locked = True
-    world.push_item(world.get_location('Missing Smith', player), ItemFactory('Return Smith', player), False)
-    world.get_location('Missing Smith', player).event = True
-    world.get_location('Missing Smith', player).locked = True
-    world.push_item(world.get_location('Floodgate', player), ItemFactory('Open Floodgate', player), False)
-    world.get_location('Floodgate', player).event = True
-    world.get_location('Floodgate', player).locked = True
-    world.push_item(world.get_location('Trench 1 Switch', player), ItemFactory('Trench 1 Filled', player), False)
-    world.get_location('Trench 1 Switch', player).event = True
-    world.get_location('Trench 1 Switch', player).locked = True
-    world.push_item(world.get_location('Trench 2 Switch', player), ItemFactory('Trench 2 Filled', player), False)
-    world.get_location('Trench 2 Switch', player).event = True
-    world.get_location('Trench 2 Switch', player).locked = True
-    world.push_item(world.get_location('Swamp Drain', player), ItemFactory('Drained Swamp', player), False)
-    world.get_location('Swamp Drain', player).event = True
-    world.get_location('Swamp Drain', player).locked = True
-    world.push_item(world.get_location('Attic Cracked Floor', player), ItemFactory('Shining Light', player), False)
-    world.get_location('Attic Cracked Floor', player).event = True
-    world.get_location('Attic Cracked Floor', player).locked = True
-    world.push_item(world.get_location('Suspicious Maiden', player), ItemFactory('Maiden Rescued', player), False)
-    world.get_location('Suspicious Maiden', player).event = True
-    world.get_location('Suspicious Maiden', player).locked = True
-    world.push_item(world.get_location('Revealing Light', player), ItemFactory('Maiden Unmasked', player), False)
-    world.get_location('Revealing Light', player).event = True
-    world.get_location('Revealing Light', player).locked = True
-    world.push_item(world.get_location('Ice Block Drop', player), ItemFactory('Convenient Block', player), False)
-    world.get_location('Ice Block Drop', player).event = True
-    world.get_location('Ice Block Drop', player).locked = True
-    world.push_item(world.get_location('Skull Star Tile', player), ItemFactory('Hidden Pits', player), False)
-    world.get_location('Skull Star Tile', player).event = True
-    world.get_location('Skull Star Tile', player).locked = True
-    if world.mode[player] == 'standard':
-        world.push_item(world.get_location('Zelda Pickup', player), ItemFactory('Zelda Herself', player), False)
-        world.get_location('Zelda Pickup', player).event = True
-        world.get_location('Zelda Pickup', player).locked = True
-        world.push_item(world.get_location('Zelda Drop Off', player), ItemFactory('Zelda Delivered', player), False)
-        world.get_location('Zelda Drop Off', player).event = True
-        world.get_location('Zelda Drop Off', player).locked = True
+    for location, event in event_placements(world, player):
+        world.push_item(world.get_location(location, player), ItemFactory(event, player), False)
+        world.get_location(location, player).event = True
+        world.get_location(location, player).locked = True
 
     # set up item pool
     skip_pool_adjustments = False
@@ -340,6 +323,11 @@ def generate_itempool(world, player):
             placed_items["Link's Uncle"] = uncle_item = custom_uncle
             if custom_uncle in pool:
                 pool.remove(custom_uncle)
+        hc = world.dungeon_layouts.get(player, {}).get('Hyrule Castle')
+        pinned = getattr(hc, 'escape_uncle', None)
+        if uncle_item is None and pinned and uncle_pool_item(pinned, pool):  # the escape reservation needs it there
+            placed_items["Link's Uncle"] = uncle_item = uncle_pool_item(pinned, pool)
+            pool.remove(uncle_item)
         if uncle_item is None:
             found_sword = False
             found_bow = False

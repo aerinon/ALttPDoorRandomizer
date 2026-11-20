@@ -3,6 +3,7 @@
 ## 2.0.2
 
 * Generation: key door layouts that can't be satisfied are rejected quickly instead of stalling generation
+* Standard: fewer failures when door shuffle puts a room that needs an item on the way to Zelda
 * All 1.5.11 fixes
 
 ## Beta Testing
