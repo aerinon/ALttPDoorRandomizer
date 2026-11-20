@@ -172,9 +172,9 @@ def find_possible_rules(vln_list, used_resources, world, player):
             if damage_type == 'Master' and not blunt_marker[vln_sub_list]:
                 optional_clears[vln_sub_list].append((has_class_2_weapon(player), {}))
             if damage_type == 'Boomerang':
-                optional_clears[vln_sub_list].append((has('Hookshot', player), {}))
-            elif damage_type == 'Hookshot':
                 optional_clears[vln_sub_list].append((has_boomerang(player), {}))
+            elif damage_type == 'Hookshot':
+                optional_clears[vln_sub_list].append((has('Hookshot', player), {}))
     damage_type = 'Bomb'
     vln_sub_list = frozenset({idx for idx, vln in enumerate(vln_list.values()) if vln[damage_type] != 0})
     if vln_sub_list:
@@ -425,7 +425,7 @@ def can_extend_magic(world, player, magic, flag_t=False):
 
 # class 0 damage (subtypes 1 and 2)
 def has_boomerang(player):
-    return or_rule(has('Blue Boomerang', player), has('Red_Boomerang', player))
+    return or_rule(has('Blue Boomerang', player), has('Red Boomerang', player))
 
 
 def find_shops_that_sell(item, world, player):

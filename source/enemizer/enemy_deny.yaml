@@ -250,8 +250,8 @@ UwGeneralDeny:
   - [ 0x008d, 7, [ "RollerVerticalUp", "RollerVerticalDown", "RollerHorizontalLeft", "Beamos", "AntiFairyCircle", "BigSpike", "Bumper" ] ]  #"Ganon's Tower - Tile Room - Spike Trap"
   - [ 0x008d, 8, [ "RollerVerticalDown", "RollerHorizontalLeft", "RollerHorizontalRight", "AntiFairyCircle", "BigSpike", "SpikeBlock", "Bumper" ] ]  #"Ganon's Tower - Tile Room - Stalfos"
   - [ 0x008d, 9, [ "Statue", "Beamos", "AntiFairyCircle", "BigSpike", "SpikeBlock", "Bumper" ] ]  #"Ganon's Tower - Tile Room - Fire Bar (Clockwise)"
-  - [ 0x008d, 10, [ "RollerVerticalUp", "RollerVerticalDown" ] ]  #"Ganon's Tower - Tile Room - Blue Bari 1"
-  - [ 0x008d, 12, [ "RollerVerticalUp", "RollerVerticalDown" ] ]  #"Ganon's Tower - Tile Room - Blue Bari 2"
+  - [ 0x008d, 10, [ "RollerVerticalUp", "RollerVerticalDown", "Leever" ] ]  #"Ganon's Tower - Tile Room - Blue Bari 1"  # Leever trapped in the corner pocket is only killable on a 1-frame window
+  - [ 0x008d, 12, [ "RollerVerticalUp", "RollerVerticalDown", "Leever" ] ]  #"Ganon's Tower - Tile Room - Blue Bari 2"
   - [0x008e, 2, ["Wizzrobe", "Statue", "FirebarCW", "FirebarCCW"]]  # Wizzrobes can't spawn on pots
   - [ 0x0092, 8, [ "RollerVerticalUp", "Beamos", "AntiFairyCircle", "Bumper" ] ]  #"Misery Mire - Dark Weave - Spike Trap"
   - [ 0x0092, 9, [ "RollerHorizontalRight" ] ]  #"Misery Mire - Dark Weave - Antifairy 3"
