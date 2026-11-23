@@ -93,6 +93,18 @@ class TestCustomizerPins(unittest.TestCase):
         warp = world.get_door('PoD Stalfos Basement Warp', 1)
         self.assertEqual(warp.entrance.connected_region, warp.entrance.parent_region)
 
+    def test_classic_pinned_standard_castle_loads(self):
+        """Classic crossed i3 standard (seed 293447780, owglitches) exported whole: Hyrule Castle's starting lobby
+        alone doesn't reach the rest of the castle, so a pinned layout starts from every lobby."""
+        logging.disable(logging.WARNING)
+        try:
+            with tempfile.TemporaryDirectory() as out:
+                custom = os.path.join(os.path.dirname(__file__), '..', 'customizer', 'classic_standard_hc_lobbies.yaml')
+                Main.main(parse_cli(['--customizer', custom, '--suppress_rom', '--spoiler', 'none', '--outputpath', out]),
+                          fish=BabelFish(lang='en'))
+        finally:
+            logging.disable(logging.NOTSET)
+
 
 if __name__ == '__main__':
     unittest.main()

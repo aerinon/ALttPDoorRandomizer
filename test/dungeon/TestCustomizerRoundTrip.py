@@ -6,7 +6,7 @@ import unittest
 import yaml
 
 import Main
-from BaseClasses import DoorType
+from BaseClasses import DoorType, RegionType
 from CLI import parse_cli
 from source.classes.BabelFish import BabelFish
 
@@ -41,6 +41,8 @@ def snapshot(world):
         'placements': {l.name: l.item.name for l in world.get_locations() if l.item and l.player == 1},
         'key doors': {name: proposal(layout) for name, layout in world.key_layout[1].items()},
         'pits': {d.name: d.pit_terminal.name for d in world.doors if d.player == 1 and d.pit_terminal is not None},
+        'entrances': {e.name: e.connected_region.name for r in world.regions if r.player == 1 and r.type != RegionType.Dungeon
+                      for e in r.exits if e.connected_region is not None and e.door is None},
     }
 
 
@@ -91,6 +93,10 @@ class TestCustomizerRoundTrip(unittest.TestCase):
 
     def test_crossed_experimental(self):
         self.round_trip(['--door_shuffle', 'crossed', '--intensity', '3', '--dungeon_shuffle_algorithm', 'experimental'])
+
+    def test_standard_crossed_entrances(self):
+        # standard's fixed connections are in the file too
+        self.round_trip(['--door_shuffle', 'crossed', '--intensity', '2', '--mode', 'standard', '--shuffle', 'crossed'])
 
     def test_crossed_pits_and_warps(self):
         def drop_lobbies(custom):  # shuffled holes are lobbies, as in the spoiler

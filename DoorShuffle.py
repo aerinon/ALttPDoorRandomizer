@@ -1328,6 +1328,10 @@ def main_dungeon_generation(dungeon_builders, recombinant_builders, connections_
         find_standard_origins(builder, recombinant_builders, origin_list)
         find_enabled_origins(builder.sectors, enabled_entrances, origin_list, entrances_map, name)
         split_dungeon = treat_split_as_whole_dungeon(split_dungeon, name, origin_list, world, player)
+        if not any(sector.outstanding_doors for sector in builder.sectors):  # a pinned layout: every lobby is a way in
+            rooms = {region for sector in builder.sectors for region in sector.regions}
+            origin_list.extend(lobby for lobby in (p.door.entrance.parent_region.name for p in world.dungeon_portals[player]
+                                                   if p.door.entrance.parent_region in rooms) if lobby not in origin_list)
         # todo: figure out pre-validate, ensure all needed origins are enabled?
         if len(origin_list) <= 0:  # or not pre_validate(builder, origin_list, split_dungeon, world, player):
             if last_key == builder.name or loops > 1000:

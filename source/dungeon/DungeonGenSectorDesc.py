@@ -492,6 +492,7 @@ class SimpleExplorationState:
         self.event_doors = []
 
         self.visited_map = {}
+        self.entered_as = defaultdict(set)  # every (crystal, forced) a region was entered with
         self.events = set()
         self.crystal = CrystalBarrier.Null
         self.crystal_forced = CrystalBarrier.Null
@@ -517,6 +518,7 @@ class SimpleExplorationState:
         return exp_door
 
     def visit_region(self, region):
+        self.entered_as[region].add((self.crystal, self.crystal_forced))
         if region.crystal_switch:
             self.crystal = CrystalBarrier.Either
         prev_visit = self.visited_map.get(region)
@@ -577,6 +579,10 @@ class SimpleExplorationState:
     def visited(self, region):
         if region not in self.visited_map:
             return False
+        # the record keeps only the last visit, so two visits neither covers (Either forced, Both unforced) would
+        # alternate forever; a state the region was already entered with adds nothing
+        if (self.crystal, self.crystal_forced) in self.entered_as[region]:
+            return True
         prev_visit, forced_crystal = self.visited_map[region]
         if forced_crystal != CrystalBarrier.Null and self.crystal_forced == CrystalBarrier.Null:
             return False

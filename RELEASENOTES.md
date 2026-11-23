@@ -6,6 +6,7 @@
 * Standard: fewer failures when door shuffle puts a room that needs an item on the way to Zelda
 * Key logic: hybrid glitches run partial key logic (experimental doesn't account for hybrid glitch entries); with vanilla doors, partial and dangerous are no longer switched to experimental
 * Spoiler: standard no longer lists some Hyrule Castle doors twice, once under Agahnim's Tower
+* Customizer: exported worlds load back in standard with shuffled entrances and in classic standard; fixed a hang loading some exported worlds
 * All 1.5.11 fixes
 
 ## Beta Testing

@@ -415,12 +415,29 @@ def do_old_man_cave_exit(entrances, exits, avail, cross_world):
 
 
 def do_standard_connections(avail):
-    connect_two_way('Hyrule Castle Entrance (South)', 'Hyrule Castle Exit (South)', avail)
+    custom = avail.world.customizer.get_entrances() if avail.world.customizer else None
+    custom = (custom or {}).get(avail.player, {})
+
+    def standard(kind, entrance, exit, connect):
+        """A customizer file may already make the connection standard needs (an exported world does); any other
+        connection there breaks standard."""
+        placed = custom.get(kind, {}).get(entrance)
+        if placed is None:
+            connect()
+        elif placed != exit:
+            raise RuntimeError(f'Standard needs {entrance} connected to {exit}; the customizer file connects {placed}')
+
+    standard('two-way', 'Hyrule Castle Entrance (South)', 'Hyrule Castle Exit (South)',
+             lambda: connect_two_way('Hyrule Castle Entrance (South)', 'Hyrule Castle Exit (South)', avail))
     # cannot move uncle cave
-    connect_two_way('Hyrule Castle Secret Entrance Stairs', 'Hyrule Castle Secret Entrance Exit', avail)
-    connect_entrance('Hyrule Castle Secret Entrance Drop', 'Hyrule Castle Secret Entrance', avail)
-    connect_two_way('Links House', 'Links House Exit', avail)
-    connect_exit('Chris Houlihan Room Exit', 'Links House', avail)
+    standard('two-way', 'Hyrule Castle Secret Entrance Stairs', 'Hyrule Castle Secret Entrance Exit',
+             lambda: connect_two_way('Hyrule Castle Secret Entrance Stairs', 'Hyrule Castle Secret Entrance Exit', avail))
+    standard('entrances', 'Hyrule Castle Secret Entrance Drop', 'Hyrule Castle Secret Entrance',
+             lambda: connect_entrance('Hyrule Castle Secret Entrance Drop', 'Hyrule Castle Secret Entrance', avail))
+    standard('two-way', 'Links House', 'Links House Exit',
+             lambda: connect_two_way('Links House', 'Links House Exit', avail))
+    standard('exits', 'Links House', 'Chris Houlihan Room Exit',
+             lambda: connect_exit('Chris Houlihan Room Exit', 'Links House', avail))
 
 
 def remove_from_list(t_list, removals):

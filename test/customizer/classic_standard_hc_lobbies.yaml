@@ -1,0 +1,1065 @@
+bosses:
+  1:
+    Desert Palace: Lanmolas
+    Eastern Palace: Armos Knights
+    Ganons Tower (bottom): Armos Knights
+    Ganons Tower (middle): Lanmolas
+    Ganons Tower (top): Moldorm
+    Ice Palace: Kholdstare
+    Misery Mire: Vitreous
+    Palace of Darkness: Helmasaur King
+    Skull Woods: Mothula
+    Swamp Palace: Arrghus
+    Thieves Town: Blind
+    Tower of Hera: Moldorm
+    Turtle Rock: Trinexx
+doors:
+  1:
+    doors:
+      Desert Arrow Pot Corner S Edge: TR Crystal Maze North Stairs
+      Desert Arrow Pot Corner W Edge: Swamp Barrier EN
+      Desert Beamos Hall NE:
+        dest: TR Tile Room SE
+        type: Key Door
+      Desert Bonk Torch SE:
+        type: Key Door
+      Desert Boss SW: TR Lobby Ledge NE
+      Desert Compass Key Door WN:
+        type: Key Door
+      Desert Compass NE: Skull Pot Prison SE
+      Desert East Lobby S: PoD Dark Pegs Up Ladder
+      Desert East Wing Key Door EN:
+        type: Key Door
+      Desert East Wing W Edge: Mire Falling Foes ES
+      Desert Main Lobby E Edge: Swamp Trench 1 Departure WS
+      Desert Main Lobby N Edge: Thieves Boss SE
+      Desert Main Lobby NW Edge: Thieves Spike Switch SW
+      Desert Main Lobby S: Desert Main Lobby NE Edge
+      Desert Map SE:
+        type: Key Door
+      Desert North Hall NE:
+        type: Key Door
+      Desert North Hall SE Edge: TR Twin Pokeys NW
+      Desert North Hall W Edge: GT Conveyor Bridge EN
+      Desert Sandworm Corner E Edge: Mire Spikes WS
+      Desert Sandworm Corner NE:
+        type: Key Door
+      Desert Tiles 1 Up Stairs: GT Torch Up Stairs
+      Desert Tiles 2 NE:
+        type: Key Door
+      Desert Tiles 2 SE: Mire Wizzrobe Bypass NE
+      Desert Wall Slide NW:
+        dest: TR Boss SW
+        type: Big Key Door
+      Desert Wall Slide SE:
+        type: Key Door
+      Desert West S:
+        dest: GT Speed Torch NE
+        type: Dash Door
+      Desert West Wing N Edge: GT Falling Torches Down Ladder
+      Eastern Attic Start Down Stairs: PoD Dark Basement W Up Stairs
+      Eastern Big Key EN: Mire Ledgehop WN
+      Eastern Big Key NE:
+        dest: Desert Sandworm Corner S Edge
+        type: Big Key Door
+      Eastern Cannonball Hell WS: Desert North Hall E Edge
+      Eastern Cannonball Ledge Key Door EN: Swamp Hub WN
+      Eastern Cannonball Ledge WN:
+        dest: TR Pokey 2 ES
+        type: Key Door
+      Eastern Cannonball N: Skull 3 Lobby SW
+      Eastern Cannonball S:
+        dest: TR Hub NW
+        type: Key Door
+      Eastern Courtyard EN: Swamp Big Key Ledge WN
+      Eastern Courtyard Ledge S: Desert East Wing N Edge
+      Eastern Courtyard Ledge W: Eastern Courtyard Ledge E
+      Eastern Courtyard N:
+        dest: Eastern Boss SE
+        type: Big Key Door
+      Eastern Courtyard WN: Thieves Triple Bypass EN
+      Eastern Dark Square Key Door WN:
+        dest: Mire Tall Dark and Roomy ES
+        type: Key Door
+      Eastern Dark Square NW: Tower Antechamber South Stairs
+      Eastern Darkness NE:
+        type: Bomb Door
+      Eastern Darkness S: Mire 2 NE
+      Eastern Darkness Up Stairs: Ice Pengator Trap Up Stairs
+      Eastern Duo Eyegores NE: Mire Fishbone SE
+      Eastern East Wing ES:
+        type: Bomb Door
+      Eastern East Wing W: Mire Over Bridge E
+      Eastern False Switches ES: TR Hallway WS
+      Eastern Hint Tile Blocked Path SE: Tower Catwalk North Stairs
+      Eastern Hint Tile EN: PoD Big Chest Balcony W
+      Eastern Lobby Bridge N: Mire Cross SW
+      Eastern Lobby S: Mire Spike Barrier NE
+      Eastern Map Balcony WS:
+        type: Bomb Door
+      Eastern Map Valley WN: Skull Pot Prison ES
+      Eastern Rupees SE:
+        type: Bomb Door
+      Eastern Single Eyegore ES:
+        dest: GT Invisible Catwalk WS
+        type: Key Door
+      Eastern West Wing E: PoD Falling Bridge WN
+      GT Beam Dash ES:
+        type: Key Door
+      GT Bomb Conveyor EN:
+        type: Bomb Door
+      GT Brightly Lit Hall NW:
+        dest: GT DMs Room SW
+        type: Big Key Door
+      GT Cannonball Bridge SE:
+        type: Key Door
+      GT Cannonball Bridge Up Stairs: GT Gauntlet 1 Down Stairs
+      GT Cannonball Bridge WN:
+        type: Bomb Door
+      GT Compass Room EN:
+        type: Key Door
+      GT Conveyor Star Pits EN:
+        type: Key Door
+      GT Crystal Conveyor WN:
+        type: Key Door
+      GT Dash Hall NE:
+        dest: Mire Right Bridge SE
+        type: Big Key Door
+      GT Double Switch EN:
+        type: Key Door
+      GT Fairy Abyss SW:
+        type: Key Door
+      GT Falling Bridge WN:
+        dest: Thieves Big Chest Nook ES Edge
+        type: Dash Door
+      GT Falling Bridge WS:
+        type: Bomb Door
+      GT Firesnake Room SW:
+        type: Key Door
+      GT Four Torches ES:
+        type: Trap Door
+      GT Four Torches NW:
+        type: Key Door
+      GT Hidden Star ES:
+        type: Key Door
+      GT Hope Room Up Stairs: GT Blocked Stairs Down Stairs
+      GT Invisible Catwalk ES:
+        type: Trap Door
+      GT Invisible Catwalk WS:
+        type: Key Door
+      GT Left Moldorm Ledge NW:
+        type: Key Door
+      GT Lobby Left Down Stairs: GT Wizzrobes 1 Down Stairs
+      GT Lobby S:
+        dest: PoD Conveyor North Stairs
+        type: Key Door
+      GT Lobby Up Stairs: GT Quad Pot Up Stairs
+      GT Mini Helmasaur Room WN:
+        type: Bomb Door
+      GT Quad Pot SW:
+        type: Trap Door
+      GT Randomizer Room ES:
+        type: Key Door
+      GT Refill NE:
+        type: Key Door
+      GT Speed Torch NE:
+        type: Dash Door
+      GT Speed Torch SE: GT Invisible Catwalk NE
+      GT Speed Torch WN:
+        type: Key Door
+      GT Spike Crystals WN:
+        type: Key Door
+      GT Tile Room EN:
+        type: Key Door
+      GT Torch Cross WN:
+        type: Bomb Door
+      GT Torch SW:
+        type: Trap Door
+      GT Torch WN:
+        type: Key Door
+      GT Warp Maze (Rails) NW:
+        type: Key Door
+      Hera 4F Up Stairs: Hera 5F Up Stairs
+      Hera 5F Down Stairs: Tower Pacifist Run Up Stairs
+      Hera Lobby Down Stairs: Tower Red Spears Down Stairs
+      Hera Lobby Key Stairs:
+        dest: Hera 4F Down Stairs
+        type: Key Door
+      Hera Lobby S: Mire Crystal Dead End NW
+      Hera Lobby Up Stairs: Hera Beetles Down Stairs
+      Hera Startile Corner NW:
+        type: Big Key Door
+      Hera Startile Wide Up Stairs: Hera Boss Down Stairs
+      Hera Tile Room Up Stairs: Ice Floor Switch Up Stairs
+      Hera Torches NE:
+        type: Key Door
+      Hera Tridorm SE:
+        type: Key Door
+      Hyrule Castle Back Hall Down Stairs: Swamp Drain Right Up Stairs
+      Hyrule Castle Back Hall E: Thieves Compass Room W
+      Hyrule Castle East Hall S: Ice Catwalk NW
+      Hyrule Castle East Hall SW: Mire Minibridge NE
+      Hyrule Castle East Hall W: Mire Hidden Shooters ES
+      Hyrule Castle East Lobby N: Ice Switch Room SE
+      Hyrule Castle East Lobby NW: TR Main Lobby SE
+      Hyrule Castle East Lobby W: Ice Tall Hint EN
+      Hyrule Castle Lobby E: Hyrule Castle Lobby WN
+      Hyrule Castle Lobby North Stairs: PoD Lobby S
+      Hyrule Castle Lobby W: PoD Arena Ledge ES
+      Hyrule Castle Throne Room N: TR Lazy Eyes SE
+      Hyrule Castle West Hall E: Mire Hub WN
+      Hyrule Castle West Hall S: Mire Hub NE
+      Hyrule Castle West Lobby EN: Mire Bent Bridge W
+      Hyrule Castle West Lobby N: Thieves Pot Alcove Bottom SW
+      Hyrule Castle West Lobby S: Mire Neglected Room NE
+      Hyrule Dungeon Armory Down Stairs: GT Lobby Right Down Stairs
+      Hyrule Dungeon Guardroom Abyss Edge: GT Invisible Bridges WS
+      Hyrule Dungeon Guardroom Catwalk Edge: Eastern Attic Start WS
+      Hyrule Dungeon Guardroom N: Mire Spike Barrier SE
+      Hyrule Dungeon Map Room Key Door S:
+        type: Bomb Door
+      Hyrule Dungeon Map Room Up Stairs: Ice Spikeball Up Stairs
+      Hyrule Dungeon North Abyss Key Door N:
+        type: Bomb Door
+      Hyrule Dungeon North Abyss South Edge: Ice Antechamber NE
+      Hyrule Dungeon South Abyss Catwalk North Edge: Ice Conveyor SW
+      Hyrule Dungeon South Abyss Catwalk West Edge: TR Lava Island ES
+      Hyrule Dungeon South Abyss North Edge: TR Dash Room SW
+      Hyrule Dungeon South Abyss West Edge: GT Warp Maze (Pits) ES
+      Hyrule Dungeon Staircase Down Stairs: Swamp Pot Row Up Stairs
+      Hyrule Dungeon Staircase Up Stairs: GT Crystal Paths Down Stairs
+      Ice Backwards Room Down Stairs:
+        dest: Ice Anti-Fairy Up Stairs
+        type: Key Door
+      Ice Bomb Jump NW: Ice Many Pots SW
+      Ice Catwalk WN:
+        dest: GT Hidden Star ES
+        type: Key Door
+      Ice Conveyor NE:
+        type: Trap Door
+      Ice Crystal Right ES:
+        type: Key Door
+      Ice Crystal Right NE:
+        type: Big Key Door
+      Ice Falling Square SE:
+        type: Trap Door
+      Ice Firebar ES:
+        type: Key Door
+      Ice Hookshot Ledge WN:
+        dest: GT Beam Dash ES
+        type: Key Door
+      Ice Jelly Key Down Stairs:
+        dest: Hera Basement Cage Up Stairs
+        type: Key Door
+      Ice Lobby SE:
+        type: Key Door
+      Ice Lonely Freezor NE:
+        dest: Hyrule Dungeon North Abyss Catwalk Edge
+        type: Dash Door
+      Ice Pengator Switch WS: Mire Fishbone E
+      Ice Pengator Trap NE: TR Pokey 1 SW
+      Ice Refill WS: GT Hope Room EN
+      Ice Spike Cross ES:
+        dest: GT Falling Bridge WS
+        type: Bomb Door
+      Ice Spike Cross WS:
+        type: Key Door
+      Ice Spike Room Down Stairs: Ice Spike Room Up Stairs
+      Ice Spike Room WS:
+        type: Key Door
+      Ice Tall Hint SE: GT Hookshot NW
+      Iced T EN:
+        dest: Mire Crystal Left WS
+        type: Key Door
+      Iced T Up Stairs: GT Brightly Lit Hall Down Stairs
+      Mire 2 Up Stairs: Mire Dark Shooters Up Stairs
+      Mire Antechamber NW:
+        dest: Ice Big Key Down Ladder
+        type: Big Key Door
+      Mire Attic Hint WS:
+        type: Dash Door
+      Mire BK Door Room EN: Mire Over Bridge W
+      Mire BK Door Room N:
+        dest: Mire Boss SW
+        type: Big Key Door
+      Mire Block X WS:
+        dest: GT Randomizer Room ES
+        type: Key Door
+      Mire Chest View NE:
+        type: Key Door
+      Mire Crystal Left WS:
+        type: Key Door
+      Mire Crystal Mid NW:
+        type: Key Door
+      Mire Crystal Top SW:
+        type: Key Door
+      Mire Dark Shooters SE:
+        type: Key Door
+      Mire Failure Bridge E:
+        type: Trap Door
+      Mire Falling Bridge WS:
+        type: Trap Door
+      Mire Falling Foes Up Stairs: TR Chain Chomps Down Stairs
+      Mire Hub E: Mire Hub WS
+      Mire Hub Right EN: TR Lava Island WS
+      Mire Hub Top NW: TR Eye Bridge SW
+      Mire Key Rupees NE:
+        type: Key Door
+      Mire Ledgehop NW:
+        dest: Mire Left Bridge S
+        type: Bomb Door
+      Mire Ledgehop SW:
+        type: Key Door
+      Mire Left Bridge S:
+        type: Bomb Door
+      Mire Map Spike Side EN:
+        type: Trap Door
+      Mire Neglected Room SE:
+        type: Key Door
+      Mire Post-Gap Down Stairs: Mire Firesnake Skip Down Stairs
+      Mire Shooter Rupees EN:
+        type: Key Door
+      Mire Spikes NW:
+        type: Key Door
+      Mire Spikes SW: GT Crystal Conveyor NE
+      Mire Square Rail NW:
+        type: Big Key Door
+      Mire Tall Dark and Roomy WN:
+        type: Key Door
+      Mire Tile Room SW: GT Double Switch NW
+      Mire Torches Bottom ES:
+        type: Dash Door
+      Mire Warping Pool ES:
+        type: Trap Door
+      Mire Wizzrobe Bypass EN: GT Warp Maze (Rails) WS
+      Mire Wizzrobe Bypass WN:
+        type: Trap Door
+      PoD Arena Bridge SE: Swamp Basement Shallows NW
+      PoD Arena Crystals E: Thieves Compass Room WS Edge
+      PoD Arena Main NE:
+        dest: Desert North Hall SW Edge
+        type: Trap Door
+      PoD Arena Main NW:
+        dest: Thieves Lobby S
+        type: Bomb Door
+      PoD Arena Main SW: Thieves Lobby NE Edge
+      PoD Basement Ledge Up Stairs:
+        dest: Hyrule Dungeon Cellblock Up Stairs
+        type: Key Door
+      PoD Boss SE: TR Eye Bridge NW
+      PoD Compass Room W Down Stairs: Swamp West Block Path Up Stairs
+      PoD Dark Alley NE:
+        dest: Sewers Dark Cross South Stairs
+        type: Big Key Door
+      PoD Dark Maze E:
+        dest: Swamp Hammer Switch WN
+        type: Key Door
+      PoD Dark Maze EN:
+        dest: Thieves Lonely Zazak WS
+        type: Bomb Door
+      PoD Dark Pegs WN:
+        type: Key Door
+      PoD Fairy Pool WS:
+        type: Key Door
+      PoD Falling Bridge SW:
+        dest: GT Left Moldorm Ledge NW
+        type: Key Door
+      PoD Harmless Hellway SE: Ice Tongue Pull Up Ladder
+      PoD Jelly Hall NE:
+        type: Dash Door
+      PoD Left Cage Down Stairs: Mire Left Bridge Down Stairs
+      PoD Lobby N:
+        type: Key Door
+      PoD Lonely Turtle EN:
+        type: Key Door
+      PoD Map Balcony ES:
+        type: Key Door
+      PoD Map Balcony South Stairs: TR Compass Room NW
+      PoD Map Balcony WS: Ice Cross Right ES
+      PoD Middle Cage Down Stairs: TR Dark Ride Up Stairs
+      PoD Middle Cage N: Swamp Hub S
+      PoD Middle Cage S:
+        type: Key Door
+      PoD Mimics 1 NW: PoD Mimics 2 SW
+      PoD Pit Room NE: GT Petting Zoo SE
+      PoD Pit Room NW: PoD Bow Statue Down Ladder
+      PoD Sexy Statue NW: Mire Hub SE
+      PoD Sexy Statue W: Swamp Crystal Switch EN
+      PoD Shooter Room Up Stairs: Thieves Attic Down Stairs
+      PoD Warp Hint SE:
+        type: Dash Door
+      PoD Warp Room Up Stairs: Ice Narrow Corridor Down Stairs
+      Sanctuary N: GT Gauntlet 3 SW
+      Sewers Behind Tapestry Down Stairs: Ice Lonely Freezor Down Stairs
+      Sewers Behind Tapestry S:
+        dest: GT Wizzrobes 2 NE
+        type: Trap Door
+      Sewers Dark Aquabats ES: Ice Many Pots WS
+      Sewers Dark Aquabats N:
+        type: Key Door
+      Sewers Dark Cross Key Door N: Tower Agahnim 1 SW
+      Sewers Key Rat NE:
+        dest: Hyrule Castle Throne Room South Stairs
+        type: Key Door
+      Sewers Key Rat S:
+        type: Key Door
+      Sewers Pull Switch Down Stairs: TR Crystaroller Down Stairs
+      Sewers Rope Room North Stairs: GT Bob's Room SE
+      Sewers Secret Room Up Stairs: PoD Big Key Landing Down Stairs
+      Sewers Water W: TR Pokey 2 EN
+      Skull 1 Lobby S: GT Invisible Catwalk NW
+      Skull 1 Lobby WS:
+        dest: GT Invisible Catwalk ES
+        type: Dash Door
+      Skull 2 East Lobby SW:
+        dest: TR Lava Escape NW
+        type: Key Door
+      Skull 2 East Lobby WS: Mire Conveyor Crystal ES
+      Skull 2 West Lobby ES:
+        type: Key Door
+      Skull 2 West Lobby NW:
+        type: Key Door
+      Skull 2 West Lobby S:
+        type: Key Door
+      Skull 3 Lobby NW:
+        dest: Thieves Hallway SE
+        type: Bomb Door
+      Skull Compass Room ES: TR Dash Bridge WS
+      Skull Compass Room NE:
+        dest: Skull 2 West Lobby S
+        type: Key Door
+      Skull Compass Room WS:
+        type: Key Door
+      Skull Left Drop ES:
+        type: Key Door
+      Skull Map Room SE: TR Dash Bridge NW
+      Skull Pinball NE:
+        type: Key Door
+      Skull Pinball WS:
+        dest: Hyrule Castle West Lobby E
+        type: Trap Door
+      Skull Small Hall ES:
+        dest: GT Torch Cross WN
+        type: Bomb Door
+      Skull Small Hall WS:
+        type: Key Door
+      Skull Spike Corner SW: GT Staredown Up Ladder
+      Skull Vines NW: GT Hidden Spikes SE
+      Skull X Room SW:
+        type: Key Door
+      Swamp Behind Waterfall Up Stairs: Mire Torches Top Down Stairs
+      Swamp Boss SW: TR Hub NE
+      Swamp Donut Top N: TR Lava Escape SE
+      Swamp Drain Left Up Stairs: Swamp Flooded Room Up Stairs
+      Swamp Entrance Down Stairs: GT Frozen Over Up Stairs
+      Swamp Hammer Switch WN:
+        type: Key Door
+      Swamp Hub Dead Ledge EN:
+        dest: GT Torch WN
+        type: Key Door
+      Swamp Hub ES: Swamp Hub WS
+      Swamp Hub North Ledge N: TR Dark Ride SW
+      Swamp Left Elbow Down Stairs: Swamp Right Elbow Down Stairs
+      Swamp Left Elbow WN:
+        type: Dash Door
+      Swamp Map Ledge EN: GT Validation WS
+      Swamp Pot Row WN: Thieves Spike Track ES
+      Swamp Pot Row WS:
+        dest: GT Conveyor Star Pits EN
+        type: Key Door
+      Swamp Push Statue Down Stairs: Swamp C Down Stairs
+      Swamp Push Statue S: Thieves Compass Room N Edge
+      Swamp Shooters EN:
+        type: Dash Door
+      Swamp T NW:
+        dest: Ice Lobby SE
+        type: Key Door
+      Swamp T SW:
+        type: Key Door
+      Swamp Trench 1 Approach ES:
+        dest: Ice Spike Room WS
+        type: Key Door
+      Swamp Trench 2 Pots ES: Swamp Trench 2 Departure WS
+      Swamp Waterfall Room SW: Mire Conveyor Barrier NW
+      Swamp Waterway NW:
+        type: Key Door
+      Swamp West Shallows ES:
+        dest: TR Pipe Ledge WS
+        type: Key Door
+      TR Crystaroller SW:
+        type: Key Door
+      TR Dash Bridge SW: GT Gauntlet 4 NW
+      TR Dash Room ES:
+        type: Bomb Door
+      TR Dash Room NW:
+        type: Key Door
+      TR Dodgers NE:
+        dest: Desert Dead End Edge
+        type: Big Key Door
+      TR Dodgers SE:
+        type: Trap Door
+      TR Final Abyss NW:
+        dest: Hyrule Castle Lobby S
+        type: Big Key Door
+      TR Hub ES:
+        dest: TR Pipe Pit WN
+        type: Key Door
+      TR Hub NW:
+        type: Key Door
+      TR Lava Dual Pipes EN: GT Tile Room WN
+      TR Lava Escape NW:
+        type: Key Door
+      TR Lazy Eyes ES:
+        dest: GT Cannonball Bridge WN
+        type: Bomb Door
+      TR Pipe Ledge WS:
+        type: Trap Door
+      TR Pipe Pit Up Stairs: GT Right Moldorm Ledge Down Stairs
+      TR Pipe Pit WN:
+        type: Key Door
+      TR Pokey 2 ES:
+        type: Key Door
+      TR Tongue Pull WS:
+        type: Bomb Door
+      TR Torches Ledge WS:
+        type: Key Door
+      TR Torches WN: GT Hidden Spikes EN
+      Thieves Ambush E: Mire Lone Shooter WS
+      Thieves Ambush EN Edge: Mire Map Spot WN
+      Thieves Ambush ES Edge: Mire Failure Bridge W
+      Thieves Ambush S Edge: TR Torches NW
+      Thieves Ambush SE Edge: Ice Compass Room NE
+      Thieves Attic Window WS:
+        type: Key Door
+      Thieves BK Corner NE:
+        dest: Ice Firebar Down Ladder
+        type: Big Key Door
+      Thieves BK Corner S Edge: Ice Freezors Up Ladder
+      Thieves BK Corner SW Edge: Thieves Rail Ledge NW
+      Thieves BK Corner WN Edge: GT Conveyor Cross EN
+      Thieves BK Corner WS Edge: Ice Switch Room ES
+      Thieves Basement Block Up Stairs: GT Four Torches Up Stairs
+      Thieves Basement Block WN: GT Frozen Over ES
+      Thieves Compass Room NW Edge: GT Conveyor Bridge SE
+      Thieves Conveyor Bridge EN: GT Gauntlet 5 WS
+      Thieves Conveyor Bridge ES:
+        dest: TR Torches Ledge WS
+        type: Key Door
+      Thieves Conveyor Maze Down Stairs: GT Moldorm Pit Up Stairs
+      Thieves Conveyor Maze WN: TR Hub EN
+      Thieves Cricket Hall Left Edge: TR Lava Dual Pipes WN
+      Thieves Cricket Hall Right ES:
+        type: Key Door
+      Thieves Cricket Hall Right Edge: Mire Hub ES
+      Thieves Hallway NE: TR Hub SE
+      Thieves Hallway SE:
+        type: Bomb Door
+      Thieves Hallway WN:
+        type: Trap Door
+      Thieves Hallway WS:
+        type: Key Door
+      Thieves Hellway Crystal ES:
+        type: Dash Door
+      Thieves Hellway NW: TR Final Abyss South Stairs
+      Thieves Lobby E:
+        dest: Hyrule Castle Back Hall W
+        type: Trap Door
+      Thieves Lobby N Edge: GT Agahnim 2 SW
+      Thieves Lobby S:
+        type: Bomb Door
+      Thieves Lonely Zazak WS:
+        type: Bomb Door
+      Thieves Pot Alcove Mid ES:
+        type: Key Door
+      Thieves Pot Alcove Mid WS: TR Crystal Maze ES
+      Thieves Rail Ledge W:
+        dest: Ice Crystal Right ES
+        type: Key Door
+      Thieves Spike Switch Up Stairs:
+        dest: Sewers Rope Room Up Stairs
+        type: Key Door
+      Thieves Spike Track NE:
+        type: Key Door
+      Thieves Spike Track WS:
+        type: Dash Door
+      Thieves Triple Bypass SE:
+        type: Key Door
+      Tower Altar NW: PoD Conveyor SW
+      Tower Circle of Pots ES:
+        type: Key Door
+      Tower Dark Archers Up Stairs: Ice Hammer Block Down Stairs
+      Tower Dark Chargers Up Stairs: Mire Conveyor Barrier Up Stairs
+      Tower Dark Chargers WS:
+        type: Key Door
+      Tower Dark Maze ES:
+        type: Key Door
+      Tower Dual Statues Down Stairs: Swamp Attic Down Stairs
+      Tower Lobby S:
+        dest: Skull Pinball NE
+        type: Key Door
+      Tower Lone Statue Down Stairs: PoD Dark Basement E Up Stairs
+      Tower Pacifist Run WS:
+        type: Key Door
+      Tower Push Statue Down Stairs: PoD Compass Room E Down Stairs
+      Tower Room 03 Up Stairs:
+        dest: Desert Bridge Down Stairs
+        type: Key Door
+    key_logic:
+      counting: all
+      doors:
+        Desert Beamos Hall NE: 11
+        Desert Compass Key Door WN: 1
+        Desert Map SE: 4
+        Desert North Hall NE: 4
+        Desert Sandworm Corner NE: 7
+        Desert Tiles 2 NE: 6
+        Eastern Cannonball S: 5
+        Eastern Dark Square Key Door WN: 3
+        Eastern Single Eyegore ES: 11
+        GT Cannonball Bridge SE: 4
+        GT Conveyor Star Pits EN: 7
+        GT Crystal Conveyor WN: 7
+        GT Double Switch EN: 5
+        GT Firesnake Room SW: 6
+        GT Four Torches NW: 4
+        GT Invisible Catwalk WS: 11
+        GT Lobby S: 2
+        GT Speed Torch WN: 11
+        GT Tile Room EN: 11
+        GT Torch WN: 6
+        Hera Lobby Key Stairs: 1
+        Hera Tridorm SE: 3
+        Ice Backwards Room Down Stairs: 3
+        Ice Catwalk WN: 2
+        Ice Crystal Right ES: 3
+        Ice Firebar ES: 3
+        Ice Hookshot Ledge WN: 6
+        Ice Jelly Key Down Stairs: 4
+        Ice Spike Cross WS: 3
+        Mire Block X WS: 4
+        Mire Crystal Left WS: 6
+        Mire Crystal Mid NW: 5
+        Mire Dark Shooters SE: 4
+        Mire Ledgehop SW: 4
+        Mire Neglected Room SE: 11
+        Mire Spikes NW: 7
+        Mire Tall Dark and Roomy WN: 6
+        PoD Basement Ledge Up Stairs: 3
+        PoD Dark Maze E: 2
+        PoD Dark Pegs WN: 4
+        PoD Falling Bridge SW: 3
+        PoD Lobby N: 7
+        PoD Map Balcony ES: 3
+        PoD Middle Cage S: 7
+        Sewers Dark Aquabats N: 2
+        Sewers Key Rat NE: 3
+        Skull 2 East Lobby SW: 6
+        Skull 2 West Lobby ES: 11
+        Skull 2 West Lobby NW: 11
+        Skull 2 West Lobby S: 11
+        Skull Compass Room NE: 8
+        Skull Compass Room WS: 11
+        Skull Left Drop ES: 11
+        Skull Pinball NE: 8
+        Skull Small Hall WS: 8
+        Swamp Pot Row WS: 6
+        Swamp T NW: 3
+        Swamp Trench 1 Approach ES: 4
+        Swamp Waterway NW: 2
+        Swamp West Shallows ES: 3
+        TR Crystaroller SW: 6
+        TR Dash Room NW: 6
+        TR Hub ES: 1
+        TR Hub NW: 5
+        TR Pipe Pit WN: 5
+        TR Pokey 2 ES: 1
+        Thieves Conveyor Bridge ES: 11
+        Thieves Cricket Hall Right ES: 3
+        Thieves Hallway WS: 3
+        Thieves Rail Ledge W: 3
+        Thieves Spike Switch Up Stairs: 4
+        Thieves Spike Track NE: 7
+        Thieves Triple Bypass SE: 7
+        Tower Circle of Pots ES: 1
+        Tower Dark Maze ES: 2
+        Tower Pacifist Run WS: 2
+        Tower Room 03 Up Stairs: 10
+    lobbies:
+      Agahnims Tower: Eastern Map Valley SW
+      Desert Back: Ice Spike Cross SE
+      Desert East: Hyrule Castle East Lobby S
+      Desert South: TR Roller Room SW
+      Desert West: GT Hookshot SW
+      Eastern: Sewers Water S
+      Ganons Tower: TR Big Chest Entrance SE
+      Hera: Skull Star Pits SW
+      Hyrule Castle East: Sewers Secret Room Key Door S
+      Hyrule Castle South: PoD Pit Room S
+      Hyrule Castle West: Desert Cannonball S
+      Ice: Hyrule Dungeon Armory S
+      Mire: Mire Hidden Shooters SE
+      Palace of Darkness: Ice Cross Bottom SE
+      Sanctuary: Sanctuary S
+      Skull 1: Mire Bent Bridge SW
+      Skull 2 East: TR Lava Dual Pipes SW
+      Skull 2 West: GT Crystal Circles SW
+      Skull 3: Mire Lobby S
+      Swamp: TR Hub SW
+      Thieves Town: Swamp Lobby S
+      Turtle Rock Chest: Mire Conveyor Crystal SE
+      Turtle Rock Eye Bridge: Desert Back Lobby S
+      Turtle Rock Lazy Eyes: Sewers Pull Switch S
+      Turtle Rock Main: GT Big Chest SW
+enemies: {}
+entrances:
+  1:
+    entrances: {}
+    exits:
+      Links House: Chris Houlihan Room Exit
+    two-way: {}
+item_pool:
+  1:
+    Arrows (10): 12
+    Blue Boomerang: 1
+    Bombos: 1
+    Bombs (10): 1
+    Bombs (3): 16
+    Book of Mudora: 1
+    Boss Heart Container: 10
+    Bottle (Blue Potion): 1
+    Bottle (Fairy): 1
+    Bottle (Good Bee): 1
+    Bottle (Green Potion): 1
+    Bug Catching Net: 1
+    Cane of Byrna: 1
+    Cane of Somaria: 1
+    Cape: 1
+    Ether: 1
+    Fire Rod: 1
+    Flippers: 1
+    Hammer: 1
+    Hookshot: 1
+    Ice Rod: 1
+    Lamp: 1
+    Magic Mirror: 1
+    Magic Powder: 1
+    Magic Upgrade (1/2): 1
+    Moon Pearl: 1
+    Mushroom: 1
+    Ocarina: 1
+    Piece of Heart: 24
+    Progressive Armor: 2
+    Progressive Bow: 2
+    Progressive Glove: 2
+    Progressive Shield: 3
+    Progressive Sword: 4
+    Quake: 1
+    Red Boomerang: 1
+    Rupee (1): 2
+    Rupees (100): 1
+    Rupees (20): 29
+    Rupees (300): 5
+    Rupees (5): 1
+    Rupees (50): 7
+    Sanctuary Heart Container: 1
+    Shovel: 1
+    Single Arrow: 1
+medallions:
+  1:
+    Misery Mire: Ether
+    Turtle Rock: Quake
+meta:
+  algorithm: balanced
+  players: 1
+  race: false
+  seed: 293447780
+  user_notes: ''
+placements:
+  1:
+    Aginah's Cave: Ether
+    Blacksmith: Arrows (10)
+    Blind's Hideout - Far Left: Boss Heart Container
+    Blind's Hideout - Far Right: Rupees (20)
+    Blind's Hideout - Left: Rupees (20)
+    Blind's Hideout - Right: Rupees (20)
+    Blind's Hideout - Top: Moon Pearl
+    Bombos Tablet: Single Arrow
+    Bonk Rock Cave: Piece of Heart
+    Bottle Merchant: Cape
+    Brewery: Bombs (3)
+    Bumper Cave Ledge: Magic Powder
+    C-Shaped House: Rupee (1)
+    Castle Tower - Dark Maze: Compass (Misery Mire)
+    Castle Tower - Room 03: Bombs (3)
+    Catfish: Rupees (50)
+    Cave 45: Bombs (3)
+    Checkerboard Cave: Rupees (20)
+    Chest Game: Rupees (20)
+    Chicken House: Boss Heart Container
+    Desert Ledge: Rupees (20)
+    Desert Palace - Big Chest: Boss Heart Container
+    Desert Palace - Big Key Chest: Piece of Heart
+    Desert Palace - Boss: Small Key (Desert Palace)
+    Desert Palace - Compass Chest: Small Key (Agahnims Tower)
+    Desert Palace - Map Chest: Big Key (Ganons Tower)
+    Desert Palace - Prize: Crystal 1
+    Desert Palace - Torch: Progressive Sword
+    Digging Game: Rupees (100)
+    Eastern Palace - Big Chest: Rupees (50)
+    Eastern Palace - Big Key Chest: Small Key (Eastern Palace)
+    Eastern Palace - Boss: Rupees (20)
+    Eastern Palace - Cannonball Chest: Small Key (Swamp Palace)
+    Eastern Palace - Compass Chest: Piece of Heart
+    Eastern Palace - Map Chest: Small Key (Misery Mire)
+    Eastern Palace - Prize: Red Pendant
+    Ether Tablet: Piece of Heart
+    Floating Island: Rupees (20)
+    Floodgate Chest: Bombos
+    Flute Spot: Progressive Shield
+    Ganons Tower - Big Chest: Small Key (Turtle Rock)
+    Ganons Tower - Big Key Chest: Map (Thieves Town)
+    Ganons Tower - Big Key Room - Left: Big Key (Thieves Town)
+    Ganons Tower - Big Key Room - Right: Compass (Thieves Town)
+    Ganons Tower - Bob's Chest: Progressive Armor
+    Ganons Tower - Bob's Torch: Small Key (Turtle Rock)
+    Ganons Tower - Compass Room - Bottom Left: Arrows (10)
+    Ganons Tower - Compass Room - Bottom Right: Big Key (Eastern Palace)
+    Ganons Tower - Compass Room - Top Left: Rupees (20)
+    Ganons Tower - Compass Room - Top Right: Arrows (10)
+    Ganons Tower - DMs Room - Bottom Left: Map (Ice Palace)
+    Ganons Tower - DMs Room - Bottom Right: Bombs (3)
+    Ganons Tower - DMs Room - Top Left: Arrows (10)
+    Ganons Tower - DMs Room - Top Right: Compass (Ice Palace)
+    Ganons Tower - Firesnake Room: Blue Boomerang
+    Ganons Tower - Hope Room - Left: Compass (Turtle Rock)
+    Ganons Tower - Hope Room - Right: Map (Turtle Rock)
+    Ganons Tower - Map Chest: Compass (Desert Palace)
+    Ganons Tower - Mini Helmasaur Room - Left: Big Key (Skull Woods)
+    Ganons Tower - Mini Helmasaur Room - Right: Small Key (Skull Woods)
+    Ganons Tower - Pre-Moldorm Chest: Small Key (Skull Woods)
+    Ganons Tower - Randomizer Room - Bottom Left: Big Key (Agahnims Tower)
+    Ganons Tower - Randomizer Room - Bottom Right: Map (Agahnims Tower)
+    Ganons Tower - Randomizer Room - Top Left: Arrows (10)
+    Ganons Tower - Randomizer Room - Top Right: Compass (Agahnims Tower)
+    Ganons Tower - Tile Room: Piece of Heart
+    Ganons Tower - Validation Chest: Arrows (10)
+    Graveyard Cave: Rupees (20)
+    Hobo: Piece of Heart
+    Hookshot Cave - Bottom Left: Piece of Heart
+    Hookshot Cave - Bottom Right: Piece of Heart
+    Hookshot Cave - Top Left: Progressive Shield
+    Hookshot Cave - Top Right: Shovel
+    Hype Cave - Bottom: Piece of Heart
+    Hype Cave - Generous Guy: Rupees (20)
+    Hype Cave - Middle Left: Hookshot
+    Hype Cave - Middle Right: Rupees (20)
+    Hype Cave - Top: Bombs (3)
+    Hyrule Castle - Boomerang Chest: Small Key (Ice Palace)
+    Hyrule Castle - Map Chest: Small Key (Ice Palace)
+    Hyrule Castle - Zelda's Chest: Map (Escape)
+    Ice Palace - Big Chest: Small Key (Desert Palace)
+    Ice Palace - Big Key Chest: Map (Skull Woods)
+    Ice Palace - Boss: Small Key (Ice Palace)
+    Ice Palace - Compass Chest: Compass (Tower of Hera)
+    Ice Palace - Freezor Chest: Arrows (10)
+    Ice Palace - Iced T Room: Big Key (Ice Palace)
+    Ice Palace - Map Chest: Map (Swamp Palace)
+    Ice Palace - Prize: Crystal 6
+    Ice Palace - Spike Room: Bombs (3)
+    Ice Rod Cave: Piece of Heart
+    Kakariko Tavern: Bottle (Fairy)
+    Kakariko Well - Bottom: Boss Heart Container
+    Kakariko Well - Left: Progressive Bow
+    Kakariko Well - Middle: Bottle (Blue Potion)
+    Kakariko Well - Right: Piece of Heart
+    Kakariko Well - Top: Arrows (10)
+    King Zora: Rupees (20)
+    King's Tomb: Rupees (20)
+    Lake Hylia Island: Rupees (20)
+    Library: Progressive Sword
+    Link's House: Mushroom
+    Link's Uncle: Fire Rod
+    Lost Woods Hideout: Rupees (300)
+    Lumberjack Tree: Piece of Heart
+    Magic Bat: Rupees (50)
+    Master Sword Pedestal: Bombs (3)
+    Maze Race: Progressive Sword
+    Mimic Cave: Rupees (20)
+    Mini Moldorm Cave - Far Left: Piece of Heart
+    Mini Moldorm Cave - Far Right: Cane of Somaria
+    Mini Moldorm Cave - Generous Guy: Piece of Heart
+    Mini Moldorm Cave - Left: Progressive Sword
+    Mini Moldorm Cave - Right: Bombs (3)
+    Mire Shed - Left: Rupees (20)
+    Mire Shed - Right: Progressive Armor
+    Misery Mire - Big Chest: Progressive Shield
+    Misery Mire - Big Key Chest: Map (Misery Mire)
+    Misery Mire - Boss: Rupees (20)
+    Misery Mire - Bridge Chest: Bombs (3)
+    Misery Mire - Compass Chest: Piece of Heart
+    Misery Mire - Main Lobby: Progressive Glove
+    Misery Mire - Map Chest: Small Key (Tower of Hera)
+    Misery Mire - Prize: Crystal 4
+    Misery Mire - Spike Chest: Small Key (Eastern Palace)
+    Mushroom: Piece of Heart
+    Old Man: Boss Heart Container
+    Palace of Darkness - Big Chest: Rupees (300)
+    Palace of Darkness - Big Key Chest: Small Key (Escape)
+    Palace of Darkness - Boss: Arrows (10)
+    Palace of Darkness - Compass Chest: Boss Heart Container
+    Palace of Darkness - Dark Basement - Left: Big Key (Misery Mire)
+    Palace of Darkness - Dark Basement - Right: Small Key (Misery Mire)
+    Palace of Darkness - Dark Maze - Bottom: Small Key (Thieves Town)
+    Palace of Darkness - Dark Maze - Top: Progressive Bow
+    Palace of Darkness - Harmless Hellway: Compass (Swamp Palace)
+    Palace of Darkness - Map Chest: Bombs (3)
+    Palace of Darkness - Prize: Crystal 7
+    Palace of Darkness - Shooter Room: Bombs (3)
+    Palace of Darkness - Stalfos Basement: Small Key (Escape)
+    Palace of Darkness - The Arena - Bridge: Map (Ganons Tower)
+    Palace of Darkness - The Arena - Ledge: Map (Eastern Palace)
+    Paradox Cave Lower - Far Left: Rupees (300)
+    Paradox Cave Lower - Far Right: Flippers
+    Paradox Cave Lower - Left: Boss Heart Container
+    Paradox Cave Lower - Middle: Rupees (20)
+    Paradox Cave Lower - Right: Piece of Heart
+    Paradox Cave Upper - Left: Piece of Heart
+    Paradox Cave Upper - Right: Boss Heart Container
+    Peg Cave: Rupees (300)
+    Potion Shop: Progressive Glove
+    Purple Chest: Rupees (50)
+    Pyramid: Rupees (20)
+    Pyramid Fairy - Left: Arrows (10)
+    Pyramid Fairy - Right: Magic Upgrade (1/2)
+    Sahasrahla: Rupees (50)
+    Sahasrahla's Hut - Left: Rupees (20)
+    Sahasrahla's Hut - Middle: Piece of Heart
+    Sahasrahla's Hut - Right: Piece of Heart
+    Sanctuary: Compass (Escape)
+    Secret Passage: Bombs (3)
+    Sewers - Dark Cross: Rupees (20)
+    Sewers - Secret Room - Left: Piece of Heart
+    Sewers - Secret Room - Middle: Bug Catching Net
+    Sewers - Secret Room - Right: Bombs (3)
+    Sick Kid: Lamp
+    Skull Woods - Big Chest: Small Key (Skull Woods)
+    Skull Woods - Big Key Chest: Big Key (Turtle Rock)
+    Skull Woods - Boss: Cane of Byrna
+    Skull Woods - Bridge Room: Boss Heart Container
+    Skull Woods - Compass Chest: Small Key (Skull Woods)
+    Skull Woods - Map Chest: Small Key (Skull Woods)
+    Skull Woods - Pinball Room: Small Key (Skull Woods)
+    Skull Woods - Pot Prison: Small Key (Agahnims Tower)
+    Skull Woods - Prize: Crystal 5
+    Spectacle Rock: Rupees (20)
+    Spectacle Rock Cave: Piece of Heart
+    Spike Cave: Rupees (20)
+    Spiral Cave: Boss Heart Container
+    Stumpy: Arrows (10)
+    Sunken Treasure: Bombs (3)
+    Superbunny Cave - Bottom: Rupees (20)
+    Superbunny Cave - Top: Piece of Heart
+    Swamp Palace - Big Chest: Piece of Heart
+    Swamp Palace - Big Key Chest: Compass (Eastern Palace)
+    Swamp Palace - Boss: Big Key (Swamp Palace)
+    Swamp Palace - Compass Chest: Bombs (3)
+    Swamp Palace - Entrance: Small Key (Thieves Town)
+    Swamp Palace - Flooded Room - Left: Bottle (Good Bee)
+    Swamp Palace - Flooded Room - Right: Small Key (Ganons Tower)
+    Swamp Palace - Map Chest: Small Key (Swamp Palace)
+    Swamp Palace - Prize: Blue Pendant
+    Swamp Palace - Waterfall Room: Sanctuary Heart Container
+    Swamp Palace - West Chest: Bombs (3)
+    Thieves' Town - Ambush Chest: Big Key (Tower of Hera)
+    Thieves' Town - Attic: Compass (Palace of Darkness)
+    Thieves' Town - Big Chest: Compass (Skull Woods)
+    Thieves' Town - Big Key Chest: Map (Desert Palace)
+    Thieves' Town - Blind's Cell: Rupees (20)
+    Thieves' Town - Boss: Rupees (50)
+    Thieves' Town - Compass Chest: Small Key (Ganons Tower)
+    Thieves' Town - Map Chest: Rupees (20)
+    Thieves' Town - Prize: Crystal 2
+    Tower of Hera - Basement Cage: Compass (Ganons Tower)
+    Tower of Hera - Big Chest: Red Boomerang
+    Tower of Hera - Big Key Chest: Map (Palace of Darkness)
+    Tower of Hera - Boss: Rupees (300)
+    Tower of Hera - Compass Chest: Bottle (Green Potion)
+    Tower of Hera - Map Chest: Map (Tower of Hera)
+    Tower of Hera - Prize: Crystal 3
+    Turtle Rock - Big Chest: Rupee (1)
+    Turtle Rock - Big Key Chest: Small Key (Palace of Darkness)
+    Turtle Rock - Boss: Rupees (50)
+    Turtle Rock - Chain Chomps: Bombs (10)
+    Turtle Rock - Compass Chest: Quake
+    Turtle Rock - Crystaroller Room: Rupees (20)
+    Turtle Rock - Eye Bridge - Bottom Left: Rupees (5)
+    Turtle Rock - Eye Bridge - Bottom Right: Magic Mirror
+    Turtle Rock - Eye Bridge - Top Left: Ice Rod
+    Turtle Rock - Eye Bridge - Top Right: Hammer
+    Turtle Rock - Prize: Green Pendant
+    Turtle Rock - Roller Room - Left: Ocarina
+    Turtle Rock - Roller Room - Right: Big Key (Desert Palace)
+    Waterfall Fairy - Left: Book of Mudora
+    Waterfall Fairy - Right: Rupees (20)
+    Zora's Ledge: Arrows (10)
+settings:
+  1:
+    accessibility: items
+    aga_randomness: true
+    any_enemy_logic: allow_all
+    beemizer: '0'
+    bigkeyshuffle: false
+    bombbag: false
+    boss_shuffle: none
+    bow_mode: progressive
+    collection_rate: false
+    compassshuffle: false
+    crystals_ganon: '7'
+    crystals_gt: '7'
+    decoupledoors: false
+    difficulty: normal
+    door_self_loops: false
+    door_shuffle: crossed
+    door_type_distribution: pooled
+    door_type_mode: original
+    dropshuffle: none
+    dungeon_bias: Hyrule Castle
+    dungeon_counters: default
+    dungeon_shuffle_algorithm: classic
+    enemy_damage: default
+    enemy_health: default
+    enemy_shuffle: none
+    experimental: false
+    flute_mode: normal
+    goal: ganon
+    hints: false
+    intensity: 3
+    item_functionality: normal
+    key_logic_algorithm: partial
+    keyshuffle: none
+    linked_drops: unset
+    logic: owglitches
+    mapshuffle: false
+    mirrorscroll: false
+    mixed_travel: prevent
+    mode: standard
+    money_balance: 100
+    openpyramid: auto
+    overworld_map: default
+    pottery: none
+    pseudoboots: false
+    shopsanity: false
+    shuffle: vanilla
+    shufflelinks: false
+    shufflepots: false
+    shuffletavern: true
+    skullwoods: original
+    standardize_palettes: standardize
+    swords: random
+    take_any: none
+    trap_door_mode: optional
+    triforce_goal: 0
+    triforce_pool: 0
+sprite_sheets: {}
+start_inventory:
+  1: []
