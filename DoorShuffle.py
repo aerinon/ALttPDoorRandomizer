@@ -231,9 +231,16 @@ def create_door_spoiler(world, player):
                     done.add(door_a)  # shuffled pit: one-way to the landing region (a hole's fall is listed with the lobbies)
                     if isinstance(door_a.dest, Region) and not is_drop_portal(door_a.entrance.parent_region):
                         world.spoiler.set_door(door_a.name, door_a.dest.name, 'entrance', player, builder.name)
-                if valid_connection(connect, std_flag, world, player) and connect not in visited:
+                if valid_connection(connect, std_flag, world, player) and connect not in visited and \
+                        own_dungeon(connect, builder):
                     visited.add(connect)
                     reg_queue.append(connect)
+
+
+def own_dungeon(region, builder):
+    """The spoiler walk lists a dungeon's own doors: it may pass outside (Hyrule Castle Ledge in standard) but not into
+    another dungeon, which lists its doors itself."""
+    return region.type != RegionType.Dungeon or region.dungeon is None or region.dungeon.name == builder.name
 
 
 def valid_connection(region, std_flag, world, player):

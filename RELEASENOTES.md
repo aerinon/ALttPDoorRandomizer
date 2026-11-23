@@ -5,6 +5,7 @@
 * Generation: key door layouts that can't be satisfied are rejected quickly instead of stalling generation
 * Standard: fewer failures when door shuffle puts a room that needs an item on the way to Zelda
 * Key logic: hybrid glitches run partial key logic (experimental doesn't account for hybrid glitch entries); with vanilla doors, partial and dangerous are no longer switched to experimental
+* Spoiler: standard no longer lists some Hyrule Castle doors twice, once under Agahnim's Tower
 * All 1.5.11 fixes
 
 ## Beta Testing
