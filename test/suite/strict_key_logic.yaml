@@ -1,3 +1,4 @@
+# Vanilla Mire's crystal blocked chests are allowed: their barriers can be reached with two keys (create_alternative_door_rules)
 meta:
   players: 1
 settings:
@@ -13,8 +14,8 @@ advanced_placements:
     - type: Verification
       item: Flippers
       locations:
-        Misery Mire - Map Chest: False
-        Misery Mire - Main Lobby: False
+        Misery Mire - Map Chest: True
+        Misery Mire - Main Lobby: True
         Misery Mire - Bridge Chest: True
         Misery Mire - Spike Chest: True
         Misery Mire - Compass Chest: False

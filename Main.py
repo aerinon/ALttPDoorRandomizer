@@ -434,9 +434,15 @@ def main(args, seed=None, fish=None, progress=None):
     return world
 
 
-def key_logic_for(dungeon_algorithm, key_logic):
-    """The new dungeon algorithms make layouts partial and dangerous key logic can't analyze; those run experimental."""
-    if dungeon_algorithm != 'classic' and key_logic in ('partial', 'dangerous'):
+def key_logic_for(args, player):
+    """The key logic a player's seed runs. The new dungeon algorithms make layouts partial and dangerous key logic can't
+    analyze; those run experimental (with vanilla doors there is no new layout, so the key logic asked for is kept).
+    Experimental key logic doesn't model hybrid glitched entries; hybrid glitches run partial instead."""
+    key_logic = args.key_logic_algorithm[player]
+    if args.logic[player] == 'hybridglitches' and key_logic == 'experimental':
+        return 'partial'
+    if (args.dungeon_shuffle_algorithm[player] != 'classic' and args.door_shuffle[player] != 'vanilla'
+            and key_logic in ('partial', 'dangerous')):
         return 'experimental'
     return key_logic
 
@@ -468,8 +474,7 @@ def set_world_options(world, args, fish):
     world.door_type_mode = args.door_type_mode.copy()
     world.door_type_distribution = args.door_type_distribution.copy()
     world.trap_door_mode = args.trap_door_mode.copy()
-    world.key_logic_algorithm = {p: key_logic_for(args.dungeon_shuffle_algorithm[p], k)
-                                 for p, k in args.key_logic_algorithm.items()}
+    world.key_logic_algorithm = {p: key_logic_for(args, p) for p in args.key_logic_algorithm}
     world.decoupledoors = args.decoupledoors.copy()
     world.door_self_loops = args.door_self_loops.copy()
     world.experimental = args.experimental.copy()

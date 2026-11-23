@@ -28,7 +28,7 @@ Existing settings and customizer files work without changes, with one exception:
 
 ### `dungeon_shuffle_algorithm`
 
-Controls which generation algorithm is used. Most new features require `experimental` or `biased`. Both run the [experimental key logic](#experimental-key-logic): a `key_logic_algorithm` of `partial` or `dangerous` switches to `experimental` with them, while `strict` and `static` are kept.
+Controls which generation algorithm is used. Most new features require `experimental` or `biased`. Both run the [experimental key logic](#experimental-key-logic): with shuffled doors, a `key_logic_algorithm` of `partial` or `dangerous` switches to `experimental`, while `strict` and `static` are kept. With vanilla doors the key logic asked for is kept. Hybrid glitches run `partial` in place of `experimental`, which doesn't model hybrid glitched entries.
 
 | Value | Description |
 |---|---|
@@ -184,7 +184,7 @@ The new algorithms can produce dungeons with more key doors than the original al
 | `strict` | Minor-glitch safe. More conservative than `partial` — may require more keys than theoretically necessary in complex layouts. Requires all keys in possesion before opening a single door.                                                                                         |
 | `dangerous` | Relaxed rule-based validation. **Not minor-glitch safe.** Has a known bug in multiworld seeds that can produce unwinnable games. Only use for offline analysis or testing.                                                                                                        |
 | `static` | The entrance randomizer's hand-written key rules, counting chest keys only. Requires vanilla doors and unshuffled key drops and key pots; with enemy shuffle on, `any_enemy_logic` must be `none`. |
-| `experimental` | The rewritten key logic (below). Minor-glitch safe in the same manner as partial. Used by `experimental` and `biased` generation in place of `partial` and `dangerous`. Default. |
+| `experimental` | The rewritten key logic (below). Minor-glitch safe in the same manner as partial. Used by `experimental` and `biased` generation with shuffled doors in place of `partial` and `dangerous`. Default, except with hybrid glitches (`partial`). |
 
 ### Experimental Key Logic
 
