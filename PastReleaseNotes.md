@@ -19,6 +19,17 @@
 # Patch Notes
 
 Changelog archive
+* 2.0.1
+  * Mega-dungeon: `dungeon_bias: random` option; no longer runs out of memory with many key doors
+  * `smaller_dungeon_gen` option: now settable from the command line and GUI
+  * Generation: fewer failures at intensity 3 and 4 (running from source: new dependency `clingo`)
+  * Enemizer: adopted the v32 enemy subtype system
+  * Customizer: exports include enemies, sprite sheets and drop lobbies
+  * Customizer fixes: a `text` section stopped the ROM from being created; boss shuffle could place a boss the file already placed; swordless files that place bosses failed to load
+  * Multiworld: fixed generation with more than one player
+  * Fixed: the Sanctuary could end up in a Dark World dungeon in open mode without cross-world entrance shuffle
+  * Fixed: door type only shuffle failed to generate with entrance shuffle, or with `trap_door_mode` `boss` or `oneway`
+  * All 1.5.10 fixes
 * 1.5.10
   * Enemizer: Fixed a Terrorpin clipping out of Ice Antechamber.
   * Multiworld: MultiServer and MultiClient work on Python 3.10+.
