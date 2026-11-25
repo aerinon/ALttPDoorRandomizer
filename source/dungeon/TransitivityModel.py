@@ -46,8 +46,8 @@ def decide(t0, c_info, pins):
 
 
 def tag(c):
-    return {CrystalBarrier.Blue: 'blue', CrystalBarrier.Orange: 'orange', CrystalBarrier.Either: 'both',
-            CrystalBarrier.Both: 'both'}.get(c, 'none')
+    # a walk arriving in Both has no switch on it: it carries the color it was entered with, as 'none' does
+    return {CrystalBarrier.Blue: 'blue', CrystalBarrier.Orange: 'orange', CrystalBarrier.Either: 'both'}.get(c, 'none')
 
 
 def may_hang(h, k, c_info):
@@ -58,9 +58,9 @@ def may_hang(h, k, c_info):
     if k in c_info.free_hooks:
         return c_info.free_hook_may_land(h)
     if k.traversal_only:
-        return any(_engine().valid_portal(h, k, c_info, init) for init in (True, False))
+        return _engine().valid_portal(h, k, c_info)
     if h.traversal_only:
-        return any(_engine().valid_portal(k, h, c_info, init) for init in (True, False))
+        return _engine().valid_portal(k, h, c_info)
     return hook_from_door(k) == hanger_type
 
 
@@ -92,6 +92,8 @@ def export(t0, c_info, pins):
                 if e in ids:
                     facts.append(f'enables(s{si},{ids[e]}).')
     for d in doors:
+        if d in c_info.free_hooks:
+            facts.append(f'free_hook({ids[d]}).')
         if _engine().is_one_way(d):
             facts.append(f'oneway({ids[d]}).')
             pb = pit_barrier(d)
@@ -114,10 +116,19 @@ def export(t0, c_info, pins):
         elif k.type != _engine().ConstraintType.Neutral:
             facts.append(f'must(c{i}).')
             facts += [f'must_door(c{i},{ids[d]}).' for d in k.doors if d in ids]
-    facts += export_escape(c_info, ids)
+    facts += export_rooms(c_info, ids)
+    facts += export_paths(c_info, ids)
     facts += export_primary(c_info, ids)
     facts += export_big_key(c_info, ids)
     return facts, {v: k for k, v in ids.items()}
+
+
+def export_rooms(c_info, ids):
+    """The stitcher gives each room at most one portal lobby."""
+    facts = [f'portal_door({i}).' for d, i in ids.items() if d.traversal_only]
+    facts += [f'room_of({i},r{d.roomIndex}).' for d, i in ids.items() if not d.traversal_only and d.roomIndex >= 0]
+    facts += [f'room_taken(r{r}).' for r in c_info.portal_rooms]
+    return facts
 
 
 def vtag(c):
@@ -128,42 +139,66 @@ def etag(c):
     return {CrystalBarrier.Blue: 'blue', CrystalBarrier.Orange: 'orange', CrystalBarrier.Either: 'either'}.get(c, 'none')
 
 
-def export_escape(c_info, ids):
-    esc = c_info.escape
-    if esc is None:
+def export_paths(c_info, ids):
+    """Facts for the path checks (EscapeCheck, BlindCheck): the walk from each root, and how each door is walked."""
+    checks = c_info.path_checks
+    if not checks:
         return []
     regions = {}
 
     def rid(r):
         return regions.setdefault(r, f'g{len(regions)}')
-    facts = ['escape.', f'cellblock_region({rid(esc.cellblock)}).', f'throne_region({rid(esc.throne_room)}).']
-    for root, name in ((esc.cellblock, 'cellblock'), (esc.throne_room, 'throne')):
-        visited_map, reach = esc.start_states[root]
-        facts += [f'root_visit({name},{rid(g)},{vtag(v[0])}).' for g, v in visited_map.items()]
+    facts = []
+
+    bk = c_info.big_key
+    if bk is not None:
+        facts.append('path_bk.')
+
+    def root(check, region, name):
+        if bk is not None:  # the walk without big key doors, from the same start
+            visited, reach = bk.explore(check.start_doors[region], 2)
+            facts.extend(f'nb_root_visit({name},{rid(g)}).' for g in visited)
+            if holds_big_key(bk, visited):
+                facts.append(f'nb_root_good({name}).')
+            facts.extend(f'nb_start({name},{ids[x]},{c2}).' for x, bits in reach if x in ids for c2 in (1, 2)
+                         if bits & c2)
+        visited_map, reach = check.start_states[region]
+        facts.extend(f'root_visit({name},{rid(g)},{vtag(v[0])}).' for g, v in visited_map.items())
         for door, new_color, required in reach:
             if door in ids:
                 r = etag(required) if required in (CrystalBarrier.Blue, CrystalBarrier.Orange) else 'none'
                 facts.append(f'esc_start({name},{ids[door]},{etag(new_color)},{r}).')
+    esc, blind = c_info.escape, c_info.blind
+    if esc is not None:
+        facts += ['escape.', f'cellblock_region({rid(esc.cellblock)}).', f'throne_region({rid(esc.throne_room)}).']
+        root(esc, esc.cellblock, 'cellblock')
+        root(esc, esc.throne_room, 'throne')
+        portal_door = esc.portal.door
+        if portal_door.traversal_only:
+            if portal_door in ids:
+                facts.append(f'lobby_door({ids[portal_door]}).')
+        else:
+            facts.append(f'lobby_fixed({rid(portal_door.entrance.parent_region)}).')
+    if blind is not None:
+        facts += ['blind.', f'blind_target({rid(blind.boss)}).']
+        root(blind, blind.cell, 'blind')
+    sector_of = checks[0].sector_of
     for door, i in ids.items():
         if door.traversal_only:
             continue
         facts.append(f'region_of({i},{rid(door.entrance.parent_region)}).')
-        sector = esc.sector_of.get(door.entrance.parent_region)
+        sector = sector_of.get(door.entrance.parent_region)
         state = sector.descriptor.state_cache.get(door) if sector else None
         if state is None:
             continue
         facts.append(f'enterable({i}).')
         facts += [f'visit({i},{rid(g)},{vtag(v[0])}).' for g, v in state.visited_map.items()]
+        if bk is not None:
+            facts += [f'nb_visit({i},{c},{rid(g)}).' for c in (1, 2) for g in bk.explore(door, c)[0]]
         for x, new_color, required in sector.descriptor.reachability.get(door, []):
             if x in ids:
                 r = etag(required) if required in (CrystalBarrier.Blue, CrystalBarrier.Orange) else 'none'
                 facts.append(f'esc_walk({i},{ids[x]},{etag(new_color)},{r}).')
-    portal_door = esc.portal.door
-    if portal_door.traversal_only:
-        if portal_door in ids:
-            facts.append(f'lobby_door({ids[portal_door]}).')
-    else:
-        facts.append(f'lobby_fixed({rid(portal_door.entrance.parent_region)}).')
     return facts
 
 
@@ -177,29 +212,38 @@ def export_primary(c_info, ids):
     return facts
 
 
+def holds_big_key(bk, regions):
+    """Relaxed: a blind boss location counts as available."""
+    from source.dungeon.DungeonStitcherV2 import reserved_location, prize_or_event
+    locations = [loc for r in regions for loc in r.locations]
+    if bk.special:
+        return any(loc.forced_big_key() for loc in locations)
+    return any('- Big Chest' not in loc.name and not loc.forced_item and not reserved_location(loc, bk.world, bk.player)
+               and not prize_or_event(loc) for loc in locations)
+
+
 def export_big_key(c_info, ids):
-    """Regions reached from the entrances without crossing a big key door must hold a possible big key location.
+    """Regions reached from the entrances in Orange without crossing a big key door, carrying the crystal color, must
+    hold a possible big key location.
     Relaxed: gated holes count as open, and a blind boss location counts as available."""
     bk = c_info.big_key
     if bk is None:
         return []
-    from source.dungeon.DungeonStitcherV2 import reserved_location, prize_or_event
     facts = ['bk_check.']
 
-    def good(regions):
-        locations = [loc for r in regions for loc in r.locations]
-        if bk.special:
-            return any(loc.forced_big_key() for loc in locations)
-        return any('- Big Chest' not in loc.name and not loc.forced_item and not reserved_location(loc, bk.world, bk.player)
-                   and not prize_or_event(loc) for loc in locations)
+    def walks(name, door):
+        out = []
+        for c in (1, 2):
+            visited, reach = bk.explore(door, c)
+            if holds_big_key(bk, visited):
+                out.append(f'bk_good({name},{c}).')
+            out += [f'bk_walk({name},{c},{ids[x]},{c2}).' for x, bits in reach if x in ids for c2 in (1, 2) if bits & c2]
+        return out
     for d, i in ids.items():
         if d.traversal_only or d.entrance is None or d.entrance.parent_region not in bk.sector_of:
             continue
-        visited, reach = bk.explore(d)
         facts.append(f'bk_enterable({i}).')
-        if good(visited):
-            facts.append(f'bk_good({i}).')
-        facts += [f'bk_walk({i},{ids[x]}).' for x in reach if x in ids]
+        facts += walks(i, d)
     for n, p in enumerate(bk.portals):
         if p.door.traversal_only:
             if p.door in ids:
@@ -208,11 +252,8 @@ def export_big_key(c_info, ids):
             facts.append(f'bk_start({ids[p.door]}).')
         elif p.door.entrance is not None and p.door.entrance.parent_region in bk.sector_of:
             # a lobby already fixed to its portal is not an outstanding door: walk from it all the same
-            visited, reach = bk.explore(p.door)
             facts += [f'bk_start(lobby{n}).', f'bk_enterable(lobby{n}).']
-            if good(visited):
-                facts.append(f'bk_good(lobby{n}).')
-            facts += [f'bk_walk(lobby{n},{ids[x]}).' for x in reach if x in ids]
+            facts += walks(f'lobby{n}', p.door)
     for fall in bk.drop_starts + [f for f, _ in bk.gated_drops]:
         if fall in ids:
             facts.append(f'bk_start({ids[fall]}).')
@@ -261,7 +302,9 @@ arrive(orange,C,orange) :- color(C).
 arrive(both,C,C2) :- color(C), color(C2).
 % across a connection: a hook reached in C lets the hanger in; a pit source gates on and sets its barrier color
 reach(H,C2) :- reach(K,C), pair(K,H), hang(H,K), not oneway(K), C2 = C.
-reach(H,C2) :- reach(K,C), pair(K,H), hang(H,K), oneway(K), fall(K,C,C2).
+reach(H,C2) :- reach(K,C), pair(K,H), hang(H,K), oneway(K), fall(K,C,C2), not free_hook(K).
+% a free hook's overworld side is unreachable: its Terminal is matched but nothing is entered through it
+reached(H) :- pair(K,H), free_hook(K).
 % two-way doors also lead back
 reach(K,C) :- reach(H,C), pair(K,H), hang(H,K), not oneway(K), not oneway(H).
 % a dependent portal opens once its enabler sector is reached
@@ -277,6 +320,10 @@ met(I) :- must_door(I,D), paired(D).
 :- crystal(I,Col), not cmet(I).
 cmet(I) :- crystal_access(I,D), reach(D,Col), crystal(I,Col).
 cmet(I) :- crystal_enter(I,D), reached(D).
+
+% one portal lobby per room
+:- room_of(X,R), room_of(Y,R), X < Y, portal_door(P), portal_door(Q), pair(P,X), pair(Q,Y).
+:- room_of(X,R), room_taken(R), portal_door(P), pair(P,X).
 
 #show pair/2.
 
@@ -294,23 +341,39 @@ visok(any,C) :- color(C).
 visok(C,C) :- color(C).
 escfound(R,G) :- root_visit(R,G,V), visok(V,orange).
 escfound(R,G) :- escreach(R,E,C), visit(E,G,V), visok(V,C).
+% where big keys matter (path_bk), a walk crosses no big key door until it finds a possible big key location: a
+% target counts if the walk without them (bk_walk, colors relaxed for the target) reaches it, or if that walk holds a
+% big key location and the full walk reaches it
+nbreach(R,E,C2) :- nb_start(R,X,C2), pair(X,E), bk_enterable(E).
+nbreach(R,E2,C2) :- nbreach(R,E,C), bk_walk(E,C,X,C2), pair(X,E2), bk_enterable(E2).
+nbfound(R,G) :- nb_root_visit(R,G).
+nbfound(R,G) :- nbreach(R,E,C), nb_visit(E,C,G).
+nbkey(R) :- nb_root_good(R).
+nbkey(R) :- nbreach(R,E,C), bk_good(E,C).
+reached(R,G) :- escfound(R,G), not path_bk.
+reached(R,G) :- escfound(R,G), nbkey(R).
+reached(R,G) :- nbfound(R,G).
 lobby(G) :- lobby_fixed(G).
 lobby(G) :- lobby_door(P), pair(P,X), region_of(X,G).
-cb_lobby :- escfound(cellblock,G), lobby(G).
-tr_ok :- escfound(throne,G), lobby(G).
-tr_ok :- escfound(throne,G), cellblock_region(G).
+cb_lobby :- reached(cellblock,G), lobby(G).
+tr_ok :- reached(throne,G), lobby(G).
+tr_ok :- reached(throne,G), cellblock_region(G).
 :- escape, not cb_lobby.
-:- escape, not escfound(cellblock,G), throne_region(G).
+:- escape, not reached(cellblock,G), throne_region(G).
 :- escape, not tr_ok.
+% Blind (BlindCheck): the walk from Blind's Cell reaches the boss room
+blind_ok :- reached(blind,G), blind_target(G).
+:- blind, not blind_ok.
 
 % primary portal: some primary-capable portal door takes a door that is not a dead end
 primary_ok :- primary_door(P), pair(P,X), not deadend(X).
 :- primary_required, not primary_ok.
 
-% big key: walking from the entrances without crossing a big key door reaches a possible big key location
-bkreach(D) :- bk_start(D), bk_enterable(D).
-bkreach(X) :- bk_portal(P), pair(P,X), bk_enterable(X).
-bkreach(E) :- bkreach(D), bk_walk(D,X), pair(X,E), bk_enterable(E).
-bk_ok :- bkreach(D), bk_good(D).
+% big key: walking from the entrances (in orange, 2) without crossing a big key door, carrying the crystal color
+% (1 blue, 2 orange), reaches a possible big key location
+bkreach(D,2) :- bk_start(D), bk_enterable(D).
+bkreach(X,2) :- bk_portal(P), pair(P,X), bk_enterable(X).
+bkreach(E,C2) :- bkreach(D,C), bk_walk(D,C,X,C2), pair(X,E), bk_enterable(E).
+bk_ok :- bkreach(D,C), bk_good(D,C).
 :- bk_check, not bk_ok.
 """

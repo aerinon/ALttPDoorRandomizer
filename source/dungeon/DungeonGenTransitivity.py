@@ -14,7 +14,8 @@ from source.dungeon.DungeonGenerationCommon import crystal_allows, pit_barrier
 from source.dungeon.DungeonGenerationCommon import is_boss_trap, GenerationException
 from source.dungeon.DungeonGenSectorDesc import CrystalConstraint, SimpleExplorationState
 from source.dungeon import TransitivityModel as transitivity_model
-from source.dungeon.DropPortals import drop_parent_region, is_escape_builder, portal_overworld_side, sector_drop_portals
+from source.dungeon.DropPortals import drop_parent_region, is_drop_portal, is_escape_builder, portal_overworld_side
+from source.dungeon.DropPortals import sector_drop_portals
 
 logger = logging.getLogger('tlogger')
 # for handler in logger.handlers[:]:
@@ -113,7 +114,7 @@ def do_transitivity_check_main(builder, sector_list, flags, initial_connections=
             return TransitivitySolution(state, c_info, all_outstanding_doors) if state is not None else None
         priority_prev, ignored, current = heapq.heappop(queue)
         # logger.debug(f'TStats: Iteration {iterations}, Priority {priority_prev}, Depth {len(current.door_path)}, Constraints {len(current.unsatisfied_constraints)}')
-        new_options = current.find_connectable_doors(c_info, init=False)
+        new_options = current.find_connectable_doors(c_info)
         if greedy and len(new_options) > 1:
             new_options = new_options[-1:]
         for conn in new_options:
@@ -161,10 +162,10 @@ def search_key(t, c_info):
 
 
 def live_wiring(t, c_info):
-    """The escape and big key checks walk the connections until they are met (both only grow with more connections);
+    """The path and big key checks walk the connections until they are met (both only grow with more connections);
     crystal propagation walks them as long as a color can still spread, which needs a source of Blue."""
     if not t.wiring_settled:
-        t.wiring_settled = ((c_info.escape is None or c_info.escape.satisfied(t.connection_map))
+        t.wiring_settled = (all(c.satisfied(t.connection_map) for c in c_info.path_checks)
                             and (c_info.big_key is None or c_info.big_key.satisfied(t.connection_map)))
     if not t.wiring_settled or c_info.blue_possible:
         return frozenset(t.connection_map.items())
@@ -196,9 +197,15 @@ class ConstraintInfo:
         self.flags = flags
         self.builder = builder
         self.restricted_doors = {}
+        # the stitcher gives each room at most one portal lobby (link_portal_candidate)
+        self.portal_rooms = {p.door.roomIndex for s in sector_list for p in s.portals
+                             if p.door is not None and not p.door.traversal_only and p.door.roomIndex >= 0}
         for init in initial_connections:
             self.restricted_doors[init[0]] = init[1]
             self.restricted_doors[init[1]] = init[0]
+        # a pinned lobby is linked whatever else is planned, so its room is taken for every other lobby
+        self.pinned_lobbies = {a.roomIndex: a for pin in initial_connections for a, b in (pin, pin[::-1])
+                               if b.traversal_only and not a.traversal_only and a.roomIndex >= 0}
         for s in sector_list:
             if (s.portals and any(not p.destination for p in s.portals)) or 'Sewer Access Portal' in s.region_set():
                 if s.portals and all(p.dependent for p in s.portals):
@@ -249,13 +256,16 @@ class ConstraintInfo:
                                   for triples in s.descriptor.reachability.values() for x, c, req in triples)
                               or any(pit_barrier(d) in (CrystalBarrier.Blue, CrystalBarrier.Either)
                                      for d in self.door_sector_map if is_one_way(d)))
-        self.escape = EscapeCheck(sector_list, flags) if flags.std_flag and builder.name == 'Hyrule Castle Dungeon' else None
 
         for d, dep_info in self.dependent_portals.items():
             sector, enabling_portal = dep_info
             self.dependent_lookup.setdefault(enabling_portal.door, []).append(d)
         self.classify_drops(builder, sector_list, flags)
         self.big_key = BigKeyCheck.create(builder, sector_list, flags, self)
+        escape_builder = flags.std_flag and builder.name == 'Hyrule Castle Dungeon'
+        self.escape = EscapeCheck(sector_list, flags, self.big_key) if escape_builder else None
+        self.blind = BlindCheck.create(sector_list, flags, self.big_key)
+        self.path_checks = [c for c in (self.escape, self.blind) if c is not None]
         primary_portals = {id(p): p for s in sector_list for p in s.portals if portal_may_be_primary(p, sector_list)}
         # a portal the stitcher already linked has its lobby door, no longer outstanding
         primary_linked = any(p.door not in self.door_sector_map and not p.door.deadEnd for p in primary_portals.values())
@@ -285,14 +295,15 @@ class ConstraintInfo:
                 potential_is_special = 'Ice Cross' in potential_match.name and potential_match in self.door_constraint_map and any(c.type == ConstraintType.Special for c in self.door_constraint_map[potential_match])
 
                 if d.traversal_only:
-                    if potential_match.traversal_only or not valid_portal(potential_match, d, self):
+                    if (potential_match.traversal_only or not valid_portal(potential_match, d, self)
+                            or self.room_taken(potential_match)):
                         continue
                     if (self.door_sector_map[d].portals and all(p.destination for p in self.door_sector_map[d].portals)
                             and (potential_is_dead_end or potential_is_must_enter)):
                         continue
 
                 if potential_match.traversal_only:
-                    if d.traversal_only or not valid_portal(d, potential_match, self):
+                    if d.traversal_only or not valid_portal(d, potential_match, self) or self.room_taken(d):
                         continue
                     if (self.door_sector_map[potential_match].portals and all(p.destination for p in self.door_sector_map[potential_match].portals)
                             and (d_is_dead_end or d_is_must_enter)):
@@ -335,6 +346,13 @@ class ConstraintInfo:
                 else:
                     self.free_hooks.add(fall)
 
+    def room_taken(self, lobby):
+        """Whether lobby's room already holds another portal lobby: a linked one, or a pinned one."""
+        if lobby.roomIndex < 0:
+            return False
+        pinned = self.pinned_lobbies.get(lobby.roomIndex)
+        return lobby.roomIndex in self.portal_rooms or (pinned is not None and pinned is not lobby)
+
     @staticmethod
     def drop_way_in(builder, region, sector_list, flags, init_doors):
         """('start' | 'dependent' | None, the portals leading out onto the hole's overworld side)."""
@@ -358,14 +376,49 @@ class ConstraintInfo:
         return [d for t in sector_list if portal in t.portals for d in t.outstanding_doors]
 
     def free_hook_may_land(self, terminal):
-        """A free hook adds nothing to what is reached, so its Terminal's sector must be reachable another way: through
-        a two-way door, since its other Terminals may be taken by free hooks too."""
-        return (terminal.type == DoorType.Terminal
-                and any(not is_one_way(d) for d in self.door_sector_map[terminal].outstanding_doors))
+        """A free hook adds nothing to what is reached, so every room its Terminal leads to must be reachable another
+        way: through a two-way door (its other Terminals may be taken by free hooks too) or a portal."""
+        if terminal.type != DoorType.Terminal:
+            return False
+        sector = self.door_sector_map[terminal]
+        two_way = [d for d in sector.outstanding_doors if not is_one_way(d)]
+        if not two_way:
+            return False
+        cache = sector.descriptor.state_cache
+        landing = cache.get(terminal)
+        if landing is None:
+            return True
+        reached = {r for d in two_way + [p.door for p in sector.portals] if d in cache for r in cache[d].visited_map}
+        return all(r in reached or is_drop_portal(r) for r in landing.visited_map)
 
 
 # a mirror scroll respawn resets the crystal state to Orange
 ESCAPE_START_COLORS = (CrystalBarrier.Orange,)
+
+
+BLUE, ORANGE = 1, 2
+
+
+def walk_bits(arrive, color):
+    """The colors a sector walk entered in color leaves a door in: Either after a switch, a barrier's color, or (Null,
+    Both: no switch on the way) the color it was entered with."""
+    if arrive == CrystalBarrier.Either:
+        return BLUE | ORANGE
+    return BLUE if arrive == CrystalBarrier.Blue else ORANGE if arrive == CrystalBarrier.Orange else color
+
+
+def crossing_bits(door, bits):
+    """The colors on the far side of door: none through a landing (a Terminal cannot be left through), a hole or warp
+    falls only where its pit barrier allows, landing in the barrier's color; any other door keeps the color."""
+    if door.type == DoorType.Terminal:
+        return 0
+    if door.type not in [DoorType.Hole, DoorType.Warp]:
+        return bits
+    barrier, fall = pit_barrier(door), 0
+    for c in (BLUE, ORANGE):
+        if bits & c and crystal_allows(barrier, CrystalBarrier.Blue if c == BLUE else CrystalBarrier.Orange):
+            fall |= BLUE | ORANGE if barrier == CrystalBarrier.Either else crystal_bits(barrier) if barrier else c
+    return fall
 
 
 class NoBigKeyExplorationState(SimpleExplorationState):
@@ -383,7 +436,8 @@ class NoBigKeyExplorationState(SimpleExplorationState):
 
 class BigKeyCheck:
     """Where big keys matter, the stitcher crosses no big key door until it has found a location that could hold the
-    big key: the regions reached from the dungeon's entrances without crossing one must contain such a location."""
+    big key: the regions reached from the dungeon's entrances (in Orange) without crossing one, carrying the crystal
+    color, must contain such a location."""
 
     @staticmethod
     def create(builder, sector_list, flags, c_info):
@@ -419,67 +473,107 @@ class BigKeyCheck:
                     self.gated_drops.append((fall, enablers))
         self.cache = {}
 
-    def explore(self, start_door):
-        if start_door not in self.cache:
+    def explore(self, start_door, color=ORANGE):
+        """Regions a walk entering through start_door in color (ORANGE or BLUE) reaches without a big key door, and
+        the sector's outstanding doors it leaves through, each with the colors (bits) it arrives in beyond them."""
+        key = start_door, color
+        if key not in self.cache:
             state = NoBigKeyExplorationState(self.v_trap_flag, self.bk_names)
+            state.crystal = CrystalBarrier.Blue if color == BLUE else CrystalBarrier.Orange
             state.extend_reachable_state(start_door)
             outstanding = self.sector_of[start_door.entrance.parent_region].outstanding_doors
-            self.cache[start_door] = (set(state.visited_map), [e.door for e in state.unattached_doors if e.door in outstanding])
-        return self.cache[start_door]
+            exits = {}
+            for e in state.unattached_doors:
+                if e.door in outstanding:
+                    exits[e.door] = exits.get(e.door, 0) | crossing_bits(e.door, walk_bits(e.crystal, color))
+            self.cache[key] = (set(state.visited_map), [(d, b) for d, b in exits.items() if b])
+        return self.cache[key]
 
     def satisfied(self, connection_map, matches=None):
         """With matches (door -> possible partners), an unconnected door may lead into any unconnected partner: an
         over-approximation, so a False means no completion of this state can satisfy the check."""
-        from source.dungeon.DungeonStitcherV2 import count_locations_exclude_big_chest
-
         def partners(door):
-            if door in connection_map:
-                return [connection_map[door]]
-            if matches is not None:
-                return [m for m in matches.get(door, []) if m not in connection_map]
-            return []
+            return self.partners(door, connection_map, matches)
+
         def lobbies(portal):
             doors = partners(portal.door) if portal.door.traversal_only else [portal.door]
             return [lb for lb in doors if not lb.traversal_only and lb.entrance.parent_region in self.sector_of]
-        starts = [lb for p in self.portals for lb in lobbies(p)] + self.drop_starts
+        starts = [(lb, ORANGE) for p in self.portals for lb in lobbies(p)] + [(f, ORANGE) for f in self.drop_starts]
         regions, seen, queue = set(), set(starts), deque(starts)
         gated = list(self.gated_drops)
         while queue:
-            visited, reach = self.explore(queue.popleft())
+            door, color = queue.popleft()
+            visited, reach = self.explore(door, color)
             regions |= visited
-            for d in reach:
+            for d, bits in reach:
                 for partner in partners(d):
-                    if not partner.traversal_only and partner not in seen and partner.entrance.parent_region in self.sector_of:
-                        seen.add(partner)
-                        queue.append(partner)
+                    if partner.traversal_only or partner.entrance.parent_region not in self.sector_of:
+                        continue
+                    for c in (BLUE, ORANGE):
+                        if bits & c and (partner, c) not in seen:
+                            seen.add((partner, c))
+                            queue.append((partner, c))
             if not queue:
                 # a gated hole opens once a lobby leading out onto its overworld side is reached
                 opened = [fall for fall, enablers in gated
                           if any(lb.entrance.parent_region in regions for p in enablers for lb in lobbies(p))]
                 gated = [g for g in gated if g[0] not in opened]
                 for fall in opened:
-                    if fall not in seen:
-                        seen.add(fall)
-                        queue.append(fall)
+                    if (fall, ORANGE) not in seen:
+                        seen.add((fall, ORANGE))
+                        queue.append((fall, ORANGE))
+        return self.holds_big_key(regions)
+
+    def holds_big_key(self, regions):
+        """Whether the regions hold a location that could hold the big key."""
+        from source.dungeon.DungeonStitcherV2 import count_locations_exclude_big_chest
         locations = [loc for r in regions for loc in r.locations]
         if self.special:
             return any(loc.forced_big_key() for loc in locations)
         return count_locations_exclude_big_chest(locations, self.world, self.player) > 0
 
+    @staticmethod
+    def partners(door, connection_map, matches):
+        if door in connection_map:
+            return [connection_map[door]]
+        if matches is not None:
+            return [m for m in matches.get(door, []) if m not in connection_map]
+        return []
 
-class EscapeCheck:
-    """Standard escape in the Hyrule Castle Dungeon builder: the mirror scroll returns Link to Cellblock or Throne Room,
-    so both must lead back to the south lobby (Throne Room may go through Cellblock) and Cellblock must reach Throne
-    Room. Walks only cross connections a witness has made, entering each sector through its directional reachability."""
+    def walk(self, start_door, connection_map, matches=None):
+        """The regions reached from start_door (in Orange) without crossing a big key door."""
+        regions, seen, queue = set(), {(start_door, ORANGE)}, deque([(start_door, ORANGE)])
+        while queue:
+            door, color = queue.popleft()
+            visited, reach = self.explore(door, color)
+            regions |= visited
+            for d, bits in reach:
+                for partner in self.partners(d, connection_map, matches):
+                    if partner.traversal_only or partner.entrance.parent_region not in self.sector_of:
+                        continue
+                    for c in (BLUE, ORANGE):
+                        if bits & c and (partner, c) not in seen:
+                            seen.add((partner, c))
+                            queue.append((partner, c))
+        return regions
 
-    def __init__(self, sector_list, flags):
-        regions = {r.name: r for s in sector_list for r in s.regions}
-        self.cellblock = regions['Hyrule Dungeon Cellblock']
-        self.throne_room = regions['Hyrule Castle Throne Room']
-        self.portal = next(p for s in sector_list for p in s.portals if p.name == 'Hyrule Castle South')
+
+class PathCheck:
+    """Paths the stitcher requires from a room inside the dungeon. Walks only cross connections a witness has made,
+    entering each sector through its directional reachability. Subclasses give the requirements, (root, targets)
+    pairs: some region in targets must be reached walking from root."""
+
+    def __init__(self, sector_list, flags, roots, big_key=None):
         self.sector_of = {r: s for s in sector_list for r in s.regions}
         self.v_trap_flag = flags.vanilla_traps
-        self.start_states = {r: self.explore_from(r) for r in [self.cellblock, self.throne_room]}
+        self.start_states = {r: self.explore_from(r) for r in roots}
+        # where big keys matter, the stitcher's walk crosses no big key door until it finds a possible big key location
+        self.big_key = big_key
+        self.start_doors = {r: next(ext.door for ext in r.exits if ext.door is not None) for r in roots}
+
+    def requirements(self, connection_map, matches):
+        """The (root, targets) pairs, or None when they can't be met yet."""
+        raise NotImplementedError
 
     def explore_from(self, region):
         start_door = next(ext.door for ext in region.exits if ext.door is not None)
@@ -489,26 +583,36 @@ class EscapeCheck:
         reach = [(e.door, e.crystal, e.flag) for e in state.unattached_doors if e.door in outstanding]
         return state.visited_map, reach
 
-    def lobby(self, connection_map):
-        door = self.portal.door
-        if door.traversal_only:
-            return connection_map[door].entrance.parent_region if door in connection_map else None
-        return door.entrance.parent_region
-
     def satisfied(self, connection_map, matches=None):
         """With matches (door -> possible partners), a door not yet connected may lead into any unconnected partner:
-        an over-approximation, so a False means no completion of this state can satisfy the escape."""
-        lobby = self.lobby(connection_map)
-        if lobby is None and matches is None:
+        an over-approximation, so a False means no completion of this state can satisfy the paths."""
+        reqs = self.requirements(connection_map, matches)
+        if reqs is None:
             return False
-        lobby_targets = {lobby} if lobby else set()  # an unknown lobby can't be checked yet
-        reqs = [(self.cellblock, lobby_targets), (self.cellblock, {self.throne_room}),
-                (self.throne_room, lobby_targets | {self.cellblock})]
+        reqs = [(root, targets) for root, targets in reqs if targets]
+        if self.big_key is not None:
+            reqs = self.past_big_key_doors(reqs, connection_map, matches)
+            if reqs is None:
+                return False
+        roots = {root for root, targets in reqs}
         for color in ESCAPE_START_COLORS:
-            walks = {root: self.walk(root, color, connection_map, matches) for root in [self.cellblock, self.throne_room]}
-            if not all(self.found(walks[root], targets) for root, targets in reqs if targets):
+            walks = {root: self.walk(root, color, connection_map, matches) for root in roots}
+            if not all(self.found(walks[root], targets) for root, targets in reqs):
                 return False
         return True
+
+    def past_big_key_doors(self, reqs, connection_map, matches):
+        """The requirements a walk without big key doors leaves to the full walk, or None if one can't be met: a target
+        it misses is out of reach unless it found a possible big key location (colors relaxed)."""
+        left = []
+        for root, targets in reqs:
+            regions = self.big_key.walk(self.start_doors[root], connection_map, matches)
+            if regions & targets:
+                continue
+            if not self.big_key.holds_big_key(regions):
+                return None
+            left.append((root, targets))
+        return left
 
     def walk(self, start, color, connection_map, matches=None):
         """The (region map, color) of every entry made walking from a root region."""
@@ -550,6 +654,56 @@ class EscapeCheck:
         return False
 
 
+class EscapeCheck(PathCheck):
+    """Standard escape in the Hyrule Castle Dungeon builder: the mirror scroll returns Link to Cellblock or Throne Room,
+    so both must lead back to the south lobby (Throne Room may go through Cellblock) and Cellblock must reach Throne
+    Room."""
+
+    def __init__(self, sector_list, flags, big_key=None):
+        regions = {r.name: r for s in sector_list for r in s.regions}
+        self.cellblock = regions['Hyrule Dungeon Cellblock']
+        self.throne_room = regions['Hyrule Castle Throne Room']
+        self.portal = next(p for s in sector_list for p in s.portals if p.name == 'Hyrule Castle South')
+        super().__init__(sector_list, flags, [self.cellblock, self.throne_room], big_key)
+
+    def lobby(self, connection_map):
+        door = self.portal.door
+        if door.traversal_only:
+            return connection_map[door].entrance.parent_region if door in connection_map else None
+        return door.entrance.parent_region
+
+    def requirements(self, connection_map, matches):
+        lobby = self.lobby(connection_map)
+        if lobby is None and matches is None:
+            return None
+        lobby_targets = {lobby} if lobby else set()  # an unknown lobby can't be checked yet
+        return [(self.cellblock, lobby_targets), (self.cellblock, {self.throne_room}),
+                (self.throne_room, lobby_targets | {self.cellblock})]
+
+
+class BlindCheck(PathCheck):
+    """With Blind as Thieves Town's boss, the stitcher requires a path from Blind's Cell to the boss room."""
+
+    @staticmethod
+    def create(sector_list, flags, big_key):
+        world = flags.world
+        if world is None:
+            return None
+        boss = world.get_dungeon('Thieves Town', flags.player).boss
+        if boss is None or boss.enemizer_name != 'Blind':
+            return None
+        regions = {r.name: r for s in sector_list for r in s.regions}
+        cell, boss = regions.get("Thieves Blind's Cell"), regions.get('Thieves Boss')
+        return BlindCheck(sector_list, flags, cell, boss, big_key) if cell and boss else None
+
+    def __init__(self, sector_list, flags, cell, boss, big_key):
+        self.cell, self.boss = cell, boss
+        super().__init__(sector_list, flags, [cell], big_key)
+
+    def requirements(self, connection_map, matches):
+        return [(self.cell, {self.boss})]
+
+
 def _door_type_index(self):
     """Doors by hanger type and by hook type, built once per ConstraintInfo."""
     if getattr(self, '_type_index', None) is None:
@@ -566,18 +720,19 @@ def _door_type_index(self):
 ConstraintInfo.door_type_index = _door_type_index
 
 
-def valid_portal(door, match_door, c_info, init=True):
+def valid_portal(door, match_door, c_info):
+    """Whether door may be the lobby of match_door's portal: the stitcher's candidate filter for that portal's role, the
+    same however late in the search the portal is connected."""
     builder = c_info.builder
     hc_flag = c_info.flags.std_flag and 'Hyrule Castle' in builder.name
     rupee_bow_flag = hc_flag and c_info.flags.rupee_bow_flag
     destination = all(p.destination for p in c_info.door_sector_map[match_door].portals)
-    dest_portal = destination or not init
     return (door.portalAble
             and (not c_info.flags.vanilla_traps or not door.blocked or is_boss_trap(door))
             # a destination portal is left through to reach its overworld side (the stitcher's destination filter)
             and (not destination or (door.passage and (not c_info.flags.std_flag or not door.standard_restricted)
                                      and (not rupee_bow_flag or not door.rupee_bow_restricted)))
-            and (dest_portal or ((not hc_flag or not door.standard_restricted)
+            and (destination or ((not hc_flag or not door.standard_restricted)
                                 and (not rupee_bow_flag or not door.rupee_bow_restricted)
                                 and (c_info.flags.bk_shuffle_flag or not door.bk_shuffle_req or builder.split_flag))))
 
@@ -671,10 +826,15 @@ class Transitivity:
                 self.door_path.append(d)
                 if d in c_info.switch_doors:
                     self.crystal_switch_included = True
+        for p in sector.portals:  # entered from the overworld, as connect_door enables the portals of a sector entered
+            for enabled_door in c_info.dependent_lookup.get(p.door, []):
+                if enabled_door in self.remaining_doors:
+                    self.unconnected_doors[enabled_door] = CrystalBarrier.Orange
+                    self.remaining_doors.remove(enabled_door)
 
     # big task here - a lot of doors are "equivalent" logically for what we're checking
     # and so shouldn't be explored independently, not sure how to determine that here
-    def find_connectable_doors(self, c_info, init=True):
+    def find_connectable_doors(self, c_info):
         connectable_doors = []
         # in a fixed order, so states with the same doors offer the same representatives
         unconnected = sorted(self.unconnected_doors, key=c_info.door_order.__getitem__)
@@ -693,6 +853,9 @@ class Transitivity:
                 break
             forced_connection = self.is_door_forced(possibles, doors_to_check_set)
             if forced_connection and d in c_info.free_hooks and not c_info.free_hook_may_land(forced_connection):
+                continue
+            if forced_connection and (d.traversal_only or forced_connection.traversal_only) and \
+                    self.portal_room_taken(d if forced_connection.traversal_only else forced_connection, c_info):
                 continue
             if forced_connection and self.can_fall(d) and not violates_restriction(forced_connection, d, c_info):
                 connectable_doors.append((forced_connection, d))
@@ -723,11 +886,11 @@ class Transitivity:
                 if available in c_info.restricted_doors and c_info.restricted_doors[available] != d:
                     continue
                 if available.traversal_only:
-                    if (valid_portal(d, available, c_info, init)
+                    if (valid_portal(d, available, c_info) and not self.portal_room_taken(d, c_info)
                        and (available not in c_info.dependent_portals or available in self.unconnected_doors)):
                         connectable_doors.append((d, available))
                 elif d.traversal_only:
-                    if (valid_portal(available, d, c_info, init)
+                    if (valid_portal(available, d, c_info) and not self.portal_room_taken(available, c_info)
                        and (d not in c_info.dependent_portals or d in self.unconnected_doors)):
                         connectable_doors.append((d, available))
                 elif 'Ice Cross' in d.name:
@@ -742,6 +905,35 @@ class Transitivity:
         connectable_doors.sort(key=lambda c: self.score_possible_connection(c, c_info))
         return connectable_doors
 
+
+    def balance_term(self, sector, remaining_set, c_info):
+        """An unentered sector's net open doors in the branches-vs-dead-ends balance: what entering it opens, less the
+        door it is entered through and doors it can no longer use."""
+        doors = [d for d in sector.outstanding_doors if d in remaining_set]
+        entries = [d for d in doors if hanger_from_door(d) is not None]  # a pit source is never an entry
+        if (sector.portals and any(not p.destination for p in sector.portals)) or not entries:
+            # entered from the overworld (a portal, or only its hole): it costs no open door and opens every door left
+            return len(doors)
+        best = max(sum(1 for item in sector.descriptor.reachability.get(d, []) if item[0] in remaining_set)
+                   for d in entries)
+        missing_doors = len(doors) - best
+        forced_doors = 0
+        for d in sector.outstanding_doors:
+            if d in self.unconnected_doors or d in self.connection_map:
+                continue  # can't be forced if already reached or connected
+            if is_one_way(d):
+                continue  # a pit landing within its own sector is how a missing terminal is entered, not waste
+            # wasted if every partner is taken, or forms a closed pair with it inside the sector
+            if all(m in self.connection_map or self.closed_pair(d, m, sector) for m in c_info.door_matches[d]):
+                forced_doors += 1
+        return best - 2 - missing_doors - forced_doors
+
+    def portal_room_taken(self, lobby, c_info):
+        """Whether lobby's room already holds a portal lobby."""
+        if lobby.roomIndex < 0:
+            return False
+        return c_info.room_taken(lobby) or any(
+            a.traversal_only and b.roomIndex == lobby.roomIndex for a, b in self.connection_map.items())
 
     def can_fall(self, door):
         """A pit source's own crystal barrier must be crossable from the state it was reached in."""
@@ -763,6 +955,7 @@ class Transitivity:
 
     def winnow_doors_to_check(self, doors_to_check, c_info):
         reachability_dict = {}
+        portals_left = any(d.traversal_only for d in doors_to_check)
         for door in doors_to_check:
             if hanger_from_door(door) is None:
                 continue  # a pit source is never attached as a hanger
@@ -774,8 +967,23 @@ class Transitivity:
                 reach_key += (door.name,)
             if door in c_info.restricted_doors:
                 reach_key += (door.name,)  # a pinned door takes only its partner, so it stands for no other door
+            reach_key += self.reached_partner_limits(door, c_info, portals_left)
             reachability_dict[reach_key] = door  # If reachability is the same, the door will be overwritten
         return list(reachability_dict.values())  # Get the doors from the dictionary
+
+    @staticmethod
+    def reached_partner_limits(door, c_info, portals_left):
+        """What the shape leaves out about the doors entering through door opens: a pinned door takes only its partner,
+        and while portals are left a lobby may take one, limited by its room."""
+        limits = []
+        for reached, _, _ in c_info.door_sector_map[door].descriptor.reachability.get(door, []):
+            if reached == door:
+                continue
+            if reached in c_info.restricted_doors:
+                limits.append(('pin', reached.name))
+            elif portals_left and reached.portalAble and not reached.blocked:
+                limits.append(('lobby', reached.roomIndex))
+        return tuple(sorted(limits))
 
     def get_unique_unconnected_doors(self, c_info, unconnected):
         unique_dict = {}
@@ -830,7 +1038,7 @@ class Transitivity:
             return False
         if not primary_portal_possible(self.connection_map, c_info, complete=True):
             return False
-        if c_info.escape is not None and not c_info.escape.satisfied(self.connection_map):
+        if not all(c.satisfied(self.connection_map) for c in c_info.path_checks):
             return False
         return c_info.big_key is None or c_info.big_key.satisfied(self.connection_map)
 
@@ -1047,7 +1255,8 @@ class Transitivity:
                 for c in (blue, orange):
                     if not door_bits & c or (req == CrystalBarrier.Blue and c == orange) or (req == CrystalBarrier.Orange and c == blue):
                         continue
-                    add(x, 3 if arrive in [CrystalBarrier.Either, CrystalBarrier.Both]
+                    # Both: reached in either color with no switch, so the color carries through
+                    add(x, 3 if arrive == CrystalBarrier.Either
                         else blue if arrive == CrystalBarrier.Blue else orange if arrive == CrystalBarrier.Orange else c)
             partner = self.connection_map.get(door)
             if partner is None or door.type == DoorType.Terminal:
@@ -1084,7 +1293,7 @@ class Transitivity:
             return True
         if not primary_portal_possible(self.connection_map, c_info):
             return True
-        if c_info.escape and not c_info.escape.satisfied(self.connection_map, c_info.door_matches):
+        if not all(c.satisfied(self.connection_map, c_info.door_matches) for c in c_info.path_checks):
             return True
         if c_info.big_key and not c_info.big_key.satisfied(self.connection_map, c_info.door_matches):
             return True
@@ -1176,25 +1385,7 @@ class Transitivity:
         balance = len(self.unconnected_doors) - self.count_forced_loops(remaining_set, c_info)*2
         sectors_to_check = {c_info.door_sector_map[d] for d in remaining_set}
         for sector in sectors_to_check:
-            if sector.portals and any(not p.destination for p in sector.portals):
-                # entered from the overworld: it costs no open door and opens every door it has left
-                balance += sum(1 for d in sector.outstanding_doors if d in remaining_set)
-            else:
-                doors = [d for d in sector.outstanding_doors if d in remaining_set]
-                entries = [d for d in doors if hanger_from_door(d) is not None]  # a pit source is never an entry
-                best = max((sum(1 for item in sector.descriptor.reachability.get(d, []) if item[0] in remaining_set)
-                            for d in entries), default=0)
-                missing_doors = len(doors) - best
-                forced_doors = 0
-                for d in sector.outstanding_doors:
-                    if d in self.unconnected_doors or d in self.connection_map:
-                        continue  # can't be forced if already reached or connected
-                    if is_one_way(d):
-                        continue  # a pit landing within its own sector is how a missing terminal is entered, not waste
-                    # wasted if every partner is taken, or forms a closed pair with it inside the sector
-                    if all(m in self.connection_map or self.closed_pair(d, m, sector) for m in c_info.door_matches[d]):
-                        forced_doors += 1
-                balance += best - 2 - missing_doors - forced_doors
+            balance += self.balance_term(sector, remaining_set, c_info)
         if balance < 0:
             return True
 
@@ -1246,7 +1437,8 @@ class Transitivity:
                 for c in (blue, orange):
                     if not bits & c or (req == CrystalBarrier.Blue and c == orange) or (req == CrystalBarrier.Orange and c == blue):
                         continue
-                    add(x, 3 if arrive in [CrystalBarrier.Either, CrystalBarrier.Both]
+                    # Both: reached in either color with no switch, so the color carries through
+                    add(x, 3 if arrive == CrystalBarrier.Either
                         else blue if arrive == CrystalBarrier.Blue else orange if arrive == CrystalBarrier.Orange else c)
             for p in sector.portals:
                 for enabled_door in c_info.dependent_lookup.get(p.door, []):
@@ -1428,7 +1620,7 @@ class Transitivity:
             while connectable_doors and not connected:
                 next_door = connectable_doors.pop()
                 if (next_door in self.unconnected_doors or any(can_connect(next_door, cand) for cand in self.unconnected_doors)
-                        or any(p != next_door and valid_portal(next_door, p, c_info, False)
+                        or any(p != next_door and valid_portal(next_door, p, c_info)
                                for p in portal_doors + [u for u in self.unconnected_doors if u.traversal_only])):
                     connected = True
                     break
@@ -1446,9 +1638,12 @@ class Transitivity:
                         # see what can reach it
                         accessors = c_info.door_sector_map[match].descriptor.reachability
                         for r, triples in accessors.items():
-                            if any(d == match for d, c, f in triples) and r not in c_info.restricted_doors and r not in visited and r != match:
+                            if any(d == match for d, c, f in triples) and r not in visited and r != match:
                                 if r in self.unconnected_doors or r in self.connection_map:
                                     connected = True  # a connected door lies in the reached part
+                                    break
+                                if r in c_info.restricted_doors:
+                                    connected = True  # a pinned door is entered through its pin partner, which nothing else takes
                                     break
                                 visited.add(r)
                                 connectable_doors.append(r)

@@ -55,6 +55,23 @@ class TestDropPortalTransitivity(unittest.TestCase):
         self.assertNotIn(fall, info.drop_starts)
         self.assertNotIn(fall, info.free_hooks)
 
+    def test_dependent_drop_sector_costs_no_open_door(self):
+        # a sector left with only a hole's fall is entered from the overworld once its portal is: like a portal sector,
+        # it uses no open door in the branches-vs-dead-ends balance and opens its fall
+        sectors, flags = skull_sectors()
+        world = sectors[0].regions[0].world
+        without = [s for s in sectors if s is not portal_sector(sectors, 'Skull 3')]
+        info = ConstraintInfo(make_builder('Skull Woods'), without, [], flags)
+        fall = fall_door(world, 'Skull Back Drop Drop Portal')
+        t = Transitivity([d for s in without for d in s.outstanding_doors], [], [])
+        for sector in info.init_portals:
+            t.append_sector_free(sector, info)
+        self.assertIn(fall, t.remaining_doors)
+        sector = info.door_sector_map[fall]
+        remaining = set(t.remaining_doors)
+        self.assertEqual([fall], [d for d in sector.outstanding_doors if d in remaining])
+        self.assertEqual(1, t.balance_term(sector, remaining, info))
+
     def test_gated_drop_without_its_portal_is_a_free_hook(self):
         sectors, flags = skull_sectors()
         world = sectors[0].regions[0].world
@@ -89,7 +106,8 @@ class TestDropPortalTransitivity(unittest.TestCase):
             with self.subTest(others=[d.name for d in others]):
                 info.door_sector_map[left] = mock.Mock(outstanding_doors=[left] + others)
                 self.assertFalse(info.free_hook_may_land(left))
-        info.door_sector_map[left] = mock.Mock(outstanding_doors=[left, world.get_door('Skull Compass Room ES', 1)])
+        info.door_sector_map[left] = mock.Mock(outstanding_doors=[left, world.get_door('Skull Compass Room ES', 1)],
+                                               portals=[], descriptor=mock.Mock(state_cache={}))
         self.assertTrue(info.free_hook_may_land(left))
 
 

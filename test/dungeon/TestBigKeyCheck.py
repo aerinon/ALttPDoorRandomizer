@@ -2,7 +2,7 @@ import unittest
 from unittest import mock
 
 import source.dungeon.DungeonStitcherV2 as stitcher
-from source.dungeon.DungeonGenTransitivity import ConstraintInfo
+from source.dungeon.DungeonGenTransitivity import BLUE, ORANGE, ConstraintInfo
 from test.dungeon.transitivity_harness import DUNGEONS, capture_sectors, make_builder, sectors_by_dungeon, timed_check
 
 
@@ -78,6 +78,27 @@ class TestBigKeyCheck(unittest.TestCase):
                          door('Skull 2 West Lobby S'): door('Enter Skull Woods 2 (West)')}
             big_key.cache.clear()
             self.assertTrue(big_key.satisfied({**links, **portal_in}))
+
+    def test_the_walk_carries_the_crystal_color(self):
+        # PoD Arena Right leads on only through a blue barrier (its ranged switch is out of logic)
+        sectors, flags = capture_sectors(3)
+        grouped = sectors_by_dungeon(sectors)
+        big_key = ConstraintInfo(make_builder('Palace of Darkness'), grouped['Palace of Darkness'], [], flags).big_key
+        arena = sector_holding(grouped['Palace of Darkness'], 'PoD Arena Right')
+        door = next(d for d in arena.outstanding_doors if d.name == 'PoD Arena Crystals E')
+        names = lambda color: {r.name for r in big_key.explore(door, color)[0]}
+        self.assertNotIn('PoD Arena Main', names(ORANGE))
+        self.assertIn('PoD Arena Main', names(BLUE))
+
+    def test_a_landing_is_not_left_through(self):
+        # a walk reaching Skull Boss through its Terminal cannot climb back up the hole that lands there
+        sectors, flags = capture_sectors(4)
+        grouped = sectors_by_dungeon(sectors)
+        boss = sector_holding(grouped['Skull Woods'], 'Skull Boss')
+        big_key = ConstraintInfo(make_builder('Ice Palace'), grouped['Ice Palace'] + [boss], [], flags).big_key
+        terminal = boss.regions[0].world.get_door('Skull Boss Terminal', 1)
+        reach = big_key.explore(terminal, ORANGE)[1]
+        self.assertNotIn(terminal, [d for d, bits in reach])
 
     def test_not_applied_to_split_builders(self):
         sectors, flags = capture_sectors(3)

@@ -11,7 +11,7 @@ from Utils import clear_file
 from source.dungeon.DungeonGenerationCommon import DungeonBuilder, GenerationException, define_sector_features, dungeon_portals
 from source.dungeon.DungeonGenerationCommon import GlobalPolarity, find_sector, assign_sector_helper, hanger_from_door, hook_from_door, sum_polarity, sanctuary_needs_light_world
 from source.dungeon.DungeonGenSectorDesc import create_sector_descriptors
-from source.dungeon.DropPortals import drop_portals
+from source.dungeon.DropPortals import drop_portals, drop_parent_region, portal_overworld_side, sector_drop_portals
 from source.dungeon.DungeonGenTransitivity import do_transitivity_check as do_transitivity_check_new
 
 # ------------------------------ #
@@ -81,11 +81,12 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
         # todo: feels like the back portal should always not be chosen as the destination ones, see todo saying (analyze not based on inaccessible regions)
         # get skull 3 portal assignment if present, else a random 1
         skull3 = find_sector('Skull 3 Portal', assignments)
-        if skull3 is not None and any(not p.destination for p in skull3.portals):
+        if skull3 is not None and any(not p.destination for p in skull3.portals) and self_opening([skull3]):
             portal_assignments['Skull Woods Back'].append(skull3)
             assignments.remove(skull3)
         else:
             candidates = [x for x in assignments if any(not p.destination for p in x.portals)]
+            candidates = self_opening(candidates) or candidates
             some_portal = random.choice(candidates)
             portal_assignments['Skull Woods Back'].append(some_portal)
             assignments.remove(some_portal)
@@ -146,11 +147,13 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
         elif key == 'Thieves Town' and world.get_dungeon("Thieves Town", player).boss.enemizer_name == 'Blind':
             propose_sector(current_dungeon, find_sector("Thieves Blind's Cell", sector_pool), info, True)
 
-    def lock_down_default_sectors(definition):
+    def lock_down_default_sectors(definition, narrow=None):
         for key, builder_list in definition.items():
             sector = find_sector(key, info.sector_pool)
             if sector:
                 candidate_builders = [d for d in dungeon_map if d in builder_list]
+                if narrow:
+                    candidate_builders = builder_list = narrow(sector, candidate_builders)
                 if len(candidate_builders) == 1:
                     chosen_builder = next(iter(candidate_builders))
                 else:
@@ -162,7 +165,7 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
 
     # drop lobbies: locked, a hole's landing stays in its vanilla dungeon; unlocked, its Drop Portal stays with its owner
     if drop_lobbies_locked(info.flags):
-        lock_down_default_sectors(default_lobby_drops)
+        lock_down_default_sectors(default_lobby_drops, lambda sector, builders: landing_builders(sector, builders, info))
     else:
         for drop in drop_portals:
             sector = find_sector(drop.region, info.sector_pool)
@@ -926,6 +929,38 @@ def score_door(item):
 def drop_lobbies_locked(flags):
     """A hole's Drop Portal falls onto its vanilla landing unless lobbies and pits both shuffle (pitwarps Phase 3)."""
     return not (flags.lobbies and flags.pit_warps in ('pits', 'both'))
+
+
+def hole_only_areas(sector):
+    """Overworld areas entered only out of a dungeon whose holes lead to rooms of sector reached only through them."""
+    areas = []
+    for region in sector_drop_portals(sector):
+        fall = next(ext.door for ext in region.exits if ext.door is not None)
+        parent = drop_parent_region(region)
+        if (fall in sector.descriptor.locked_drop_landings and parent is not None
+                and parent.name in region.world.inaccessible_regions[region.player]):
+            areas.append(parent)
+    return areas
+
+
+def opens_onto(sectors, area):
+    return any(portal_overworld_side(p, area.world) == area for s in sectors for p in s.portals)
+
+
+def landing_builders(sector, builders, info):
+    """The builders a hole's landing may join: those holding a portal out onto the hole's area when it is entered only
+    out of a dungeon. Entrance shuffle can leave all of them in one half of a split dungeon; with none, the choice is
+    left alone."""
+    for area in hole_only_areas(sector):
+        opening = [b for b in builders if opens_onto(info.proposal[b], area)]
+        if opening:
+            builders = opening
+    return builders
+
+
+def self_opening(portal_sectors):
+    """The portal sectors that, alone in the back half of a split dungeon, hold a way into their hole-only rooms."""
+    return [s for s in portal_sectors if all(opens_onto([s], a) for a in hole_only_areas(s))]
 
 
 def drop_portal_builders(drop, dungeon_map):

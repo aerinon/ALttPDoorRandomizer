@@ -494,6 +494,7 @@ class SimpleExplorationState:
         self.visited_map = {}
         self.entered_as = defaultdict(set)  # every (crystal, forced) a region was entered with
         self.events = set()
+        self.event_forced = {}  # event -> the barrier color crossed to reach it
         self.crystal = CrystalBarrier.Null
         self.crystal_forced = CrystalBarrier.Null
 
@@ -508,6 +509,10 @@ class SimpleExplorationState:
             connect_region = explorable_door.door.entrance.connected_region
             self.crystal = explorable_door.crystal
             self.crystal_forced = explorable_door.flag
+            event = explorable_door.door.req_event
+            if event is not None and self.crystal_forced == CrystalBarrier.Null:
+                # a door an event opens needs whatever barrier color was crossed to reach the event
+                self.crystal_forced = self.event_forced.get(event, CrystalBarrier.Null)
             # going to exclude outdoors from this exploration
             if connect_region is not None and not self.visited(connect_region) and connect_region.type == RegionType.Dungeon:
                 self.visit_region(connect_region)
@@ -540,6 +545,9 @@ class SimpleExplorationState:
             for location in region.locations:
                 if location not in self.found_locations:
                     self.found_locations.append(location)
+                if location.name in dungeon_events and (location.name not in self.event_forced
+                                                        or self.crystal_forced == CrystalBarrier.Null):
+                    self.event_forced[location.name] = self.crystal_forced
                 if location.name in dungeon_events and location.name not in self.events:
                     if self.flooded_key_check(location):
                         self.perform_event(location.name)

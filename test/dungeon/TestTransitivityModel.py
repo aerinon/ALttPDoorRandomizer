@@ -54,5 +54,35 @@ class TestTransitivityModel(unittest.TestCase):
                                      'the search agrees')
 
 
+    def test_a_free_hook_reaches_nothing(self):
+        """A free hook's overworld side is unreachable (the standard Sewers drop for the escape builders): the engine
+        matches it to a Terminal but enters nothing through it, so the model may not either."""
+        from test.dungeon.TestDropPortalTransitivity import fall_door
+        sectors, flags = capture_sectors(4, mode='standard')
+        hc = [s for s in sectors if any(r.dungeon is not None and r.dungeon.name == 'Hyrule Castle' for r in s.regions)]
+        world = hc[0].regions[0].world
+        fall, terminal = fall_door(world, 'Sewers Drop Portal'), world.get_door('Sewers Rat Path Terminal', 1)
+        info = transitivity.ConstraintInfo(make_builder('Hyrule Castle Dungeon'), hc, [], flags)
+        self.assertIn(fall, info.free_hooks)
+        t = transitivity.Transitivity([d for s in hc for d in s.outstanding_doors],
+                                      [c for c in info.constraints if c.type != transitivity.ConstraintType.Neutral], [])
+        for sector in info.init_portals:
+            t.append_sector_free(sector, info)
+        t.remaining_doors.remove(fall)
+        t.unconnected_doors[fall] = transitivity.CrystalBarrier.Orange
+        facts, names = model.export(t, info, [(terminal, fall)])
+        self.assertEqual('SAT', self.solve(facts))
+        ids = {d: i for i, d in names.items()}
+        # with the Secret Room's two-way doors left unpaired, only the fall leads into it
+        facts += [f':- pair({ids[world.get_door(n, 1)]},_).' for n in ('Sewers Secret Room Up Stairs', 'Sewers Secret Room Key Door S')]
+        self.assertEqual('UNSAT', self.solve(facts))
+
+    def solve(self, facts):
+        ctl = model.clingo.Control(['--models=1', '--warn=none'])
+        ctl.add('base', [], model.RULES + '\n'.join(facts))
+        ctl.ground([('base', [])])
+        result = ctl.solve()
+        return 'SAT' if result.satisfiable else 'UNSAT' if result.unsatisfiable else 'UNKNOWN'
+
 if __name__ == '__main__':
     unittest.main()

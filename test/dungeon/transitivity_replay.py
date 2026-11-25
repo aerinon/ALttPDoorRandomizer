@@ -149,7 +149,7 @@ def replay_vanilla(name, sector_list, flags):
             return result
         reached, partner = candidates[0]
         connection = _orient(reached, partner)
-        offered = t.find_connectable_doors(c_info, init=(step == 1))
+        offered = t.find_connectable_doors(c_info)
         if connection not in offered:
             result.notes.append(f'step {step}: {connection[0].name} -> {connection[1].name} not offered '
                                 f'(may be winnowed as equivalent; offered {len(offered)})')

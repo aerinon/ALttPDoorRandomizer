@@ -71,6 +71,23 @@ class TestStandardEscape(unittest.TestCase):
         escape = Transitivity.EscapeCheck(sectors, types.SimpleNamespace(vanilla_traps=flags.vanilla_traps))
         self.assertTrue(escape.satisfied(proposal))
 
+        # where big keys matter, the stitcher's walk crosses no big key door until it finds a possible big key
+        # location: a walk without big key doors that reaches only its root fails, unless it holds such a location
+        class RootOnly:
+            def __init__(self, holds):
+                self.holds = holds
+
+            def walk(self, start_door, connection_map, matches=None):
+                return {start_door.entrance.parent_region}
+
+            def holds_big_key(self, regions):
+                return self.holds
+        for holds in (False, True):
+            with self.subTest(holds_big_key=holds):
+                escape = Transitivity.EscapeCheck(sectors, types.SimpleNamespace(vanilla_traps=flags.vanilla_traps),
+                                                  RootOnly(holds))
+                self.assertEqual(holds, escape.satisfied(proposal))
+
 
 if __name__ == '__main__':
     unittest.main()

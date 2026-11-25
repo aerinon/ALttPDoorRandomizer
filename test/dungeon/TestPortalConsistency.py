@@ -1,8 +1,10 @@
 import itertools
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
-from source.dungeon.DungeonGenTransitivity import primary_portal_possible, valid_portal
+from BaseClasses import CrystalBarrier
+from source.dungeon.DungeonGenTransitivity import Transitivity, primary_portal_possible, valid_portal
 from source.dungeon.DungeonStitcherV2 import find_portal_candidates
 from test.dungeon.transitivity_harness import capture_sectors
 
@@ -45,7 +47,7 @@ def transitivity_accepts(door, role, split, bk, std, hc, vanilla_traps):
                              door_sector_map={placeholder: sector}, sector_list=[sector, other])
     c_info.primary_portal_doors = [placeholder] if role == 'primary' else []
     c_info.primary_portal_required = role == 'primary'
-    return valid_portal(door, placeholder, c_info, True) and primary_portal_possible({placeholder: door}, c_info, True)
+    return valid_portal(door, placeholder, c_info) and primary_portal_possible({placeholder: door}, c_info, True)
 
 
 class TestPortalConsistency(unittest.TestCase):
@@ -64,6 +66,23 @@ class TestPortalConsistency(unittest.TestCase):
                 wrong.append((door.name, role, dict(split=split, bk=bk, std=std, hc=hc, vanilla_traps=traps)))
         self.assertEqual([], wrong[:20], f'{len(wrong)} mismatches')
 
+
+
+class TestDependentPortals(unittest.TestCase):
+    """A dependent portal opens once the portal leading out onto its overworld side is reached. A linked portal lives in
+    its lobby's sector, which becomes a start when it also holds a non-destination portal: starting there reaches it."""
+
+    def test_a_start_sector_opens_the_dependents_of_its_portals(self):
+        lobby, dest_lobby, dependent = (mock.Mock(name=n) for n in ('lobby', 'dest_lobby', 'dependent'))
+        start, destination = SimpleNamespace(destination=False, door=lobby), SimpleNamespace(destination=True, door=dest_lobby)
+        sector = mock.Mock(portals=[start, destination], descriptor=SimpleNamespace(
+            reachability={lobby: [(lobby, CrystalBarrier.Null, CrystalBarrier.Null), (dest_lobby, CrystalBarrier.Null, CrystalBarrier.Null)]}))
+        sector.sector_key.return_value = 'lobby sector'
+        c_info = SimpleNamespace(switch_doors=[], dependent_lookup={dest_lobby: [dependent]})
+        t = Transitivity([lobby, dest_lobby, dependent], [], [])
+        t.append_sector_free(sector, c_info)
+        self.assertIn(dependent, t.unconnected_doors)
+        self.assertNotIn(dependent, t.remaining_doors)
 
 if __name__ == '__main__':
     unittest.main()

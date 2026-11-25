@@ -1,5 +1,6 @@
 import RaceRandom as random
 import collections
+import itertools
 import logging
 import time
 
@@ -9,7 +10,7 @@ from Regions import dungeon_events, flooded_keys_reverse
 from source.dungeon.DropPortals import drop_parent_region, is_drop_portal, is_escape_builder, is_lobby_portal
 from source.dungeon.DropPortals import region_overworld_side, sector_drop_portals
 from source.dungeon.DungeonGenerationCommon import GenerationException
-from source.dungeon.DungeonGenTransitivity import do_transitivity_check
+from source.dungeon.DungeonGenTransitivity import do_transitivity_check, find_transitivity_solution
 from source.dungeon.DungeonGenSectorDesc import SectorDescriptor
 
 
@@ -64,10 +65,13 @@ def determine_entrance_regions(builder, flags, world, player):
         destination_portals = [p for p in builder_portals if p.destination]
         non_destination_portals = [p for p in builder_portals if not p.destination]
 
+    # one portal lobby per room (as Transitivity's portal_rooms), counting lobbies portals already have
+    taken_rooms = {p.door.roomIndex for s in builder.sectors for p in s.portals
+                   if p.door is not None and not p.door.traversal_only and p.door.roomIndex >= 0}
     master_door_list = []
     for sector in builder.sectors:
         for d in sector.outstanding_doors:
-            if d.portalAble:
+            if d.portalAble and d.roomIndex not in taken_rooms:
                 master_door_list.append(d)
 
     # primary candidates
@@ -252,9 +256,13 @@ def generate_dungeon_find_proposal(builder, flags, world, player):
     hash_code_set = set()
     start = time.time()
     while not finished:
-        if itr > 1000:
-            elasped = time.time() - start
-            raise GenerationException(f'Generation taking too long. {elasped}. Ref {name}')
+        if itr > SEARCH_LIMIT:
+            proposed_map = witness_layout(builder, flags, doors_to_connect, all_regions, paths, entrance_regions,
+                                          bk_special, world, player)
+            if proposed_map is None:
+                elapsed = time.time() - start
+                raise GenerationException(f'Generation taking too long. {elapsed}. Ref {name}')
+            return proposed_map
         if hash_code in hash_code_set:
             proposed_map = create_random_proposal(doors_to_connect, world, player)
             hash_code = proposal_hash(doors_to_connect, proposed_map)
@@ -270,6 +278,58 @@ def generate_dungeon_find_proposal(builder, flags, world, player):
                                                           hash_code_set, world, player)
         itr += 1
     return proposed_map
+
+
+SEARCH_LIMIT = 2000  # ordinary dungeons need at most a few hundred proposals; past this, the witness decides
+WITNESS_LAYOUTS = 2000  # completions of the witness tried before giving up
+
+
+def witness_layout(builder, flags, doors_to_connect, all_regions, paths, entrance_regions, bk_special, world, player):
+    """The layout Transitivity finds for these sectors, if the stitcher accepts it. Transitivity leaves doors of
+    neutral sectors unconnected; those are paired among themselves or spliced into a witness connection."""
+    if world.decoupledoors[player]:
+        return None
+    solution = find_transitivity_solution(builder, builder.sectors, flags)
+    if solution is None:
+        return None
+    doors = {door for door, idx in doors_to_connect.values()}
+    witness = {a: b for a, b in solution.state.connection_map.items()
+               if a in doors and b in doors and not is_terminal(a)}
+    sector_of = {d: s for s in builder.sectors for d in s.outstanding_doors}
+    missing = sorted((d for d in doors if d not in witness and not is_terminal(d)), key=lambda d: d.name)
+    for proposal in itertools.islice(witness_completions(witness, missing, sector_of), WITNESS_LAYOUTS):
+        state = explore_proposal(builder, entrance_regions, all_regions, proposal, doors_to_connect, bk_special,
+                                 world, player)
+        if check_valid(builder, state, proposal, doors_to_connect, all_regions, paths, entrance_regions, bk_special,
+                       world, player):
+            return proposal
+    return None
+
+
+def witness_completions(witness, missing, sector_of):
+    """Every way to connect the missing doors: splice two missing doors of one sector into a witness connection
+    (x-y becomes x-a, b-y), which puts the sector on an existing path, or pair a missing door with another."""
+    if not missing:
+        yield witness
+        return
+    a, rest = missing[0], missing[1:]
+    connections = sorted(((x, y) for x, y in witness.items()
+                          if not is_pit_source(x) and not is_pit_source(y) and witness.get(y) is x),
+                         key=lambda pr: (pr[0].name, pr[1].name))
+    for b in rest:
+        if sector_of[b] is sector_of[a]:
+            remaining = [d for d in rest if d is not b]
+            for x, y in connections:
+                if pairable(x, a) and pairable(b, y):
+                    yield from witness_completions({**witness, x: a, a: x, b: y, y: b}, remaining, sector_of)
+    for b in rest:
+        if pairable(a, b):
+            yield from witness_completions({**witness, a: b, b: a}, [d for d in rest if d is not b], sector_of)
+
+
+def pairable(a, b):
+    ha, hb = hook_from_door(a), hook_from_door(b)
+    return ha is not None and hb is not None and type_map[ha] == hb
 
 
 def create_random_proposal(doors_to_connect, world, player):
