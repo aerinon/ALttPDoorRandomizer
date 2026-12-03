@@ -9,7 +9,7 @@ from BaseClasses import hook_from_door, flooded_keys
 from Regions import dungeon_events, flooded_keys_reverse
 from source.dungeon.DropPortals import drop_parent_region, is_drop_portal, is_escape_builder, is_lobby_portal
 from source.dungeon.DropPortals import region_overworld_side, sector_drop_portals
-from source.dungeon.DungeonGenerationCommon import GenerationException
+from source.dungeon.DungeonGenerationCommon import GenerationException, TransitivityUndecided
 from source.dungeon.DungeonGenTransitivity import do_transitivity_check, find_transitivity_solution
 from source.dungeon.DungeonGenSectorDesc import SectorDescriptor
 
@@ -156,16 +156,20 @@ def choose_primary_portal(primary_candidates, try_portal, builder_name):
 
 
 def find_passing_candidate(builder, candidates, portal, flags):
-    """A random candidate whose connection to the portal passes Transitivity, or None."""
-    if len(candidates) == 0:
-        return None
-    candidate = random.choice(candidates)
-    while not do_transitivity_check(builder, builder.sectors, flags, [(candidate, portal.door)]):
-        candidates.remove(candidate)
-        if len(candidates) == 0:
-            return None
+    """A random candidate whose connection to the portal passes Transitivity, or None when every candidate fails. A
+    candidate the model cannot decide is passed over; if no other candidate passes, that undecided check is raised."""
+    undecided = None
+    while candidates:
         candidate = random.choice(candidates)
-    return candidate
+        try:
+            if do_transitivity_check(builder, builder.sectors, flags, [(candidate, portal.door)]):
+                return candidate
+        except TransitivityUndecided as e:
+            undecided = e
+        candidates.remove(candidate)
+    if undecided is not None:
+        raise undecided
+    return None
 
 
 def assign_portal_candidate(builder, candidates, entrance_regions, master_door_list, portal, flags, record_portal=True):

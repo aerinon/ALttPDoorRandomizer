@@ -8,7 +8,8 @@ from collections import defaultdict, deque
 from BaseClasses import Direction, CrystalBarrier, DoorType, Door, Hook, Entrance, RegionType, Sector
 from Regions import create_dungeon_region
 from Utils import clear_file
-from source.dungeon.DungeonGenerationCommon import DungeonBuilder, GenerationException, define_sector_features, dungeon_portals
+from source.dungeon.DungeonGenerationCommon import DungeonBuilder, GenerationException, TransitivityUndecided
+from source.dungeon.DungeonGenerationCommon import define_sector_features, dungeon_portals
 from source.dungeon.DungeonGenerationCommon import GlobalPolarity, find_sector, assign_sector_helper, hanger_from_door, hook_from_door, sum_polarity, sanctuary_needs_light_world
 from source.dungeon.DungeonGenSectorDesc import create_sector_descriptors
 from source.dungeon.DropPortals import drop_portals, drop_parent_region, portal_overworld_side, sector_drop_portals
@@ -213,6 +214,8 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
     iterations = 0
     while not done:
         if iterations > 1000:
+            if info.undecided is not None:  # balance may hinge on a check the model could not decide
+                raise info.undecided
             raise Exception(f'1k iterations seems high, probably should investigate the algorithm')
         balance_map = proposal_balance(info)
         unbalanced = {dungeon: balance for dungeon, balance in balance_map.items() if not balance.balanced()}
@@ -669,6 +672,8 @@ def fix_transitivity(target, balance_map, info):
     provider, best, swap = None, None, False
     while best is None:
         if len(candidates) == 0:
+            if info.undecided is not None:  # some move was not refuted, only undecided
+                raise info.undecided
             raise GenerationException(f'No transitivity solution found during fix_transitivity step for "{target}"')
         provider, balance_info = candidates.pop()
         if provider == target:
@@ -841,6 +846,7 @@ class DungeonGenInfo:
         self.sector_pool = dict.fromkeys(all_sectors)
         self.flags = flags
         self.transitive_db = {}
+        self.undecided = None  # the last Transitivity check the model could not decide (TransitivityUndecided)
         self.recent_moves = deque(maxlen=2)
         self.dungeon_map = dungeon_map
         self.random_moves = 0
@@ -1194,8 +1200,11 @@ class Balance:
             self.transitive_flag = self.info.transitive_db[db_key]
             self.transitive_init = True
             return self.transitive_flag
-        # new transitivity calc
-        transitivity = do_transitivity_check_new(self.info.dungeon_map[self.name], self.sectors, self.info.flags)
+        # new transitivity calc; an undecided check counts as not transitive, so the search tries other moves
+        try:
+            transitivity = do_transitivity_check_new(self.info.dungeon_map[self.name], self.sectors, self.info.flags)
+        except TransitivityUndecided as e:
+            self.info.undecided, transitivity = e, False
         self.info.transitive_db[db_key] = transitivity
         self.transitive_flag = transitivity
         self.transitive_init = True

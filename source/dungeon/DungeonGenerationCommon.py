@@ -602,6 +602,11 @@ class NeutralizingException(Exception):
 class GenerationException(Exception):
     pass
 
+
+class TransitivityUndecided(GenerationException):
+    """The Transitivity model reached its conflict limit: the check is neither proven nor refuted. A search choosing
+    among alternatives may pass over it; it fails the attempt only where nothing else is proven."""
+
 # ------------------------------ #
 #         Data Section
 # ------------------------------ #

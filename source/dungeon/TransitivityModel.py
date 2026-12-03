@@ -2,7 +2,7 @@
 with clingo. Anything the model leaves out is relaxed toward feasibility, so unsat proves there is no solution; a sat
 wiring is replayed through the engine, which must accept it. Used only when the search hits its cap."""
 from BaseClasses import CrystalBarrier
-from source.dungeon.DungeonGenerationCommon import GenerationException, hanger_from_door, hook_from_door, crystal_allows
+from source.dungeon.DungeonGenerationCommon import TransitivityUndecided, hanger_from_door, hook_from_door, crystal_allows
 from source.dungeon.DungeonGenerationCommon import pit_barrier
 
 try:
@@ -39,7 +39,7 @@ def decide(t0, c_info, pins):
                                                        for a in m.symbols(shown=True)]))
     if not found:
         if result.unknown:
-            raise GenerationException(f'Transitivity model reached its limit of {SOLVE_LIMIT} conflicts.')
+            raise TransitivityUndecided(f'Transitivity model reached its limit of {SOLVE_LIMIT} conflicts.')
         return None
     state = replay(t0, c_info, [(names[a], names[b]) for a, b in found[0]])
     return state if state is not None and state.is_complete(c_info) else None
