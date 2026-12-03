@@ -387,10 +387,11 @@ pits:
       rows: [0x06]  # LandingZoneData rows read by this group's sources
       source_room: 0x39
       capture: 'Skull Booss Landing'  # label in pit_warp_data_manual.json
+      adjusted: [link_x_22]  # one tile right of the capture, off the Armos Knights under boss shuffle
       landing:
         room_id_a0: 0x0029
         link_y_20: 0x0580
-        link_x_22: 0x1380
+        link_x_22: 0x1390
         scroll_x_e2: 0x1300
         scroll_y_e8: 0x0510
         camera_y_618: 0x0188

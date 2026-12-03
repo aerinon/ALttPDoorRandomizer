@@ -68,8 +68,9 @@ class TestPitWarpRomData(unittest.TestCase):
             with self.subTest(terminal=e['name']):
                 bounds = [capture[f'scroll_bound_60{c}'] for c in '13579bdf']
                 self.assertEqual(bounds, landing['scroll_bounds'])
-                self.assertEqual({k: capture[k] for k in landing if k != 'scroll_bounds'},
-                                 {k: v for k, v in landing.items() if k != 'scroll_bounds'})
+                skip = {'scroll_bounds', *e['rom'].get('adjusted', [])}
+                self.assertEqual({k: capture[k] for k in landing if k not in skip},
+                                 {k: v for k, v in landing.items() if k not in skip})
 
 
 class RecordingRom:
