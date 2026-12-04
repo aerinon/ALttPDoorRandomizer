@@ -42,7 +42,7 @@ from source.enemizer.Enemizer import write_enemy_shuffle_settings
 
 
 JAP10HASH = '03a63945398191337e896e5771f77173'
-RANDOMIZERBASEHASH = '4e3ced90907a910533d24a79785d6642'
+RANDOMIZERBASEHASH = '922191944e6bce6764b10b39b9caa067'
 
 
 class JsonRom(object):
