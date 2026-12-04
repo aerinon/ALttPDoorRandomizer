@@ -8,6 +8,8 @@
 * Spoiler: standard no longer lists some Hyrule Castle doors twice, once under Agahnim's Tower
 * Customizer: exported worlds load back in standard with shuffled entrances and in classic standard; fixed a hang loading some exported worlds
 * Customizer: `old_man_sq` lets save & quit while escorting the lost old man offer Link's House or Sanctuary (`two_options`), or those plus restarting with him (`three_options`). See [Customizer](docs/Customizer.md)
+* Pottery/Drops: pot and enemy drop items picked up in shop rooms, such as the upgrade fairy cave, now count toward the item and dungeon key totals
+* Pit/Warp Shuffle: a warp into the Skull Woods boss room no longer moves Link back to where he warped from when he touches the boss (seen with boss shuffle and Armos Knights)
 * All 1.5.11 fixes
 
 ## Beta Testing

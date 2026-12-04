@@ -44,7 +44,7 @@ from source.enemizer.Enemizer import write_enemy_shuffle_settings
 
 
 JAP10HASH = '03a63945398191337e896e5771f77173'
-RANDOMIZERBASEHASH = '108f81661dffa86042db9951fbb4d873'
+RANDOMIZERBASEHASH = 'a030103335168fb1360da2036b3dbdaf'
 
 old_man_sq_modes = {'vanilla': 0, 'two_options': 1, 'three_options': 2}  # OldManSqChange values
 
