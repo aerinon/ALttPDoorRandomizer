@@ -16,6 +16,7 @@ from RoomData import DoorKind, PairedDoor, reset_rooms
 from source.dungeon.DungeonGenLocalSearch import create_dungeon_builders_prototype, DoorFlags, drop_lobbies_locked
 from source.dungeon.DropPortals import drop_portals, outside_parent, entered_from_outside, is_outside, is_lobby_portal, is_drop_portal
 from source.dungeon.DropPortals import builder_drop_portals
+from source.dungeon.DungeonEntrances import splits_front_back, owned_drops, owned_portals
 from source.dungeon.DungeonGenerationCommon import GenerationException
 from source.dungeon.DungeonStitcher import generate_dungeon
 from source.dungeon.DungeonStitcher import ExplorationState as ExplorationState2
@@ -28,7 +29,7 @@ from DungeonGenerator import ExplorationState, convert_regions, determine_requir
 from DungeonGenerator import create_dungeon_builders, split_dungeon_builder, simple_dungeon_builder, default_dungeon_entrances
 from DungeonGenerator import dungeon_portals, dungeon_drops, connect_doors, count_reserved_locations
 from DungeonGenerator import valid_region_to_explore
-from KeyDoorShuffle import analyze_dungeon, build_key_layout, validate_key_layout, determine_prize_lock
+from KeyDoorShuffle import analyze_dungeon, build_key_layout, validate_key_layout
 from KeyDoorShuffle import validate_bk_layout, DoorRules, apply_custom_key_rules, save_quit_start
 from source.dungeon.StaticKeyLogic import static_door_rules
 from Utils import ncr, kth_combination
@@ -266,11 +267,10 @@ def vanilla_key_logic(world, player):
     builder_queue = deque(builders)
     deferred, loops = 0, 0
 
-    # --- Precompute all potential portals for each builder using dungeon_portals ---
-    from DungeonGenerator import dungeon_portals
+    # --- Precompute all potential portals for each builder from its owned portals ---
     all_potential_portals_map = {}
     for builder in builders:
-        portal_names = list(dungeon_portals.get(builder.name, []))
+        portal_names = owned_portals(world, player, builder.name)
         all_potential_portals_map[builder.name] = set(world.get_portal(portal_name, player).door.entrance.parent_region.name for portal_name in portal_names)
         
     while len(builder_queue) > 0:
@@ -807,7 +807,8 @@ def analyze_portals(world, player):
 
 def analyze_portals_altered(world, player):
     info_map = {}
-    for dungeon, portal_list in dungeon_portals.items():
+    for dungeon in dungeon_portals:
+        portal_list = owned_portals(world, player, dungeon)
         info = DungeonInfo(dungeon)
         region_map = defaultdict(list)
         reachable_portals = []
@@ -844,16 +845,21 @@ def analyze_portals_altered(world, player):
             sanc = world.get_portal('Sanctuary', player)
             sanc.destination = True
             if world.shuffle[player] != 'vanilla':
-                # the escape can't leave the castle (rain state), so East/West must be reached from inside
-                for name in ['Hyrule Castle East', 'Hyrule Castle West']:
-                    world.get_portal(name, player).destination = True
+                # the escape can't leave the castle (rain state): it enters only through Hyrule Castle South, so
+                # every other portal the castle owns must be reached from inside
+                for name in owned_portals(world, player, 'Hyrule Castle'):
+                    if name not in ('Hyrule Castle South', 'Sanctuary'):
+                        world.get_portal(name, player).destination = True
+        # Skull 3 and Desert Back can't route a passage out, so another portal on their ledge is the destination.
+        # Entered from that ledge, they depend on it, unless a Front/Back split puts them in another builder.
+        backs_depend = not (dungeon in ('Skull Woods', 'Desert Palace') and splits_front_back(world, player, dungeon))
         for target_region, possible_portals in info.required_passage.items():
-            if 'Skull 3' in possible_portals and len(possible_portals) > 1:
-                possible_portals.remove('Skull 3')
-            if 'Desert Back' in possible_portals and len(possible_portals) > 1:
-                possible_portals.remove('Desert Back')
+            backs = [p for p in ('Skull 3', 'Desert Back') if p in possible_portals and len(possible_portals) > 1]
+            for back in backs:
+                possible_portals.remove(back)
             if len(possible_portals) == 1:
-                world.get_portal(possible_portals[0], player).destination = True
+                access_portal = world.get_portal(possible_portals[0], player)
+                access_portal.destination = True
             elif len(possible_portals) > 1:
                 dest_portal = random.choice(possible_portals)
                 access_portal = world.get_portal(dest_portal, player)
@@ -861,6 +867,9 @@ def analyze_portals_altered(world, player):
                 for other_portal in possible_portals:
                     if other_portal != dest_portal:
                         world.get_portal(other_portal, player).dependent = access_portal
+            if backs_depend:
+                for back in backs:
+                    world.get_portal(back, player).dependent = access_portal
     if world.doorShuffle[player] == 'door_type_only':  # vanilla interiors can't route a passage to these
         world.get_portal('Desert Back', player).destination = False
         world.get_portal('Skull 3', player).destination = False
@@ -1168,7 +1177,7 @@ def cross_dungeon_clean_up(world, player):
     d_name = sanctuary.dungeon.name
     if d_name != 'Hyrule Castle':
         possible_portals = []
-        for portal_name in dungeon_portals[d_name]:
+        for portal_name in owned_portals(world, player, d_name):
             portal = world.get_portal(portal_name, player)
             if portal.door.name == 'Sanctuary S':
                 possible_portals.clear()
@@ -1381,13 +1390,12 @@ def determine_entrance_list(world, player):
     entrance_map = {}
     potential_entrances = {}
     connections = {}
-    for key, portal_list in dungeon_portals.items():
+    for key in dungeon_portals:
         entrance_map[key] = []
         r_names = []
-        if key in dungeon_drops.keys():
-            for drop in dungeon_drops[key]:
-                r_names.append((drop, None))
-        for portal_name in portal_list:
+        for drop in owned_drops(world, player, key):
+            r_names.append((drop, None))
+        for portal_name in owned_portals(world, player, key):
             portal = world.get_portal(portal_name, player)
             r_names.append((portal.door.entrance.parent_region.name, portal))
         for region_name, portal in r_names:
@@ -1655,9 +1663,11 @@ def check_entrance_fixes(world, player):
             dungeon = entrance.connected_region.dungeon
             if dungeon:
                 layout = world.dungeon_layouts[player][dungeon.name]
-                if 'Sanctuary' in layout.master_sector.region_set() or dungeon.name in ['Hyrule Castle', 'Desert Palace', 'Skull Woods', 'Turtle Rock']:
+                portal_names = owned_portals(world, player, dungeon.name)
+                ways_in = len(portal_names) + len(owned_drops(world, player, dungeon.name))
+                if 'Sanctuary' in layout.master_sector.region_set() or ways_in > 1:
                     portal = None
-                    for portal_name in dungeon_portals[dungeon.name]:
+                    for portal_name in portal_names:
                         test_portal = world.get_portal(portal_name, player)
                         if entrance.connected_region == test_portal.door.entrance.connected_region:
                             portal = test_portal
@@ -1701,6 +1711,11 @@ def palette_assignment(world, player):
     visited_rooms = set()
     visited_regions = {sewers}
     queue = deque([(sewers, 0)] if in_castle(sewers) else [])
+    # the landing room is the sewers even when its doors don't influence palettes (rooms shared between regions)
+    landing_room = next((ext.door.roomIndex for ext in sewers.exits if ext.door and ext.door.roomIndex >= 0), None)
+    if in_castle(sewers) and landing_room is not None:
+        world.get_room(landing_room, player).palette = 0x1
+        visited_rooms.add(landing_room)
     while len(queue) > 0:
         region, dist = queue.popleft()
         if dist > 5:
@@ -1753,48 +1768,51 @@ def refine_hints(dungeon_builders):
                         location.hint_text = dungeon_hints[name]
 
 
+# dungeon -> (boss region, boss exit index); Desert, Skull Woods and Turtle Rock keep their order for vanilla rolls
+boss_exits = {'Eastern Palace': ('Eastern Boss', 0), 'Desert Palace': ('Desert Boss', 1), 'Tower of Hera': ('Hera Boss', 2),
+              'Swamp Palace': ('Swamp Boss', 4), 'Palace of Darkness': ('PoD Boss', 5), 'Skull Woods': ('Skull Boss', 6),
+              'Misery Mire': ('Mire Boss', 7), 'Ice Palace': ('Ice Boss', 8), 'Turtle Rock': ('TR Boss', 9),
+              'Thieves Town': ('Thieves Boss', 10)}
+
+
 def refine_boss_exits(world, player):
-    for d_name, d_boss in {'Desert Palace': 'Desert Boss',
-                           'Skull Woods': 'Skull Boss',
-                           'Turtle Rock': 'TR Boss'}.items():
-        possible_portals = []
-        current_boss = None
-        for portal_name in dungeon_portals[d_name]:
-            portal = world.get_portal(portal_name, player)
-            if not portal.destination:
-                possible_portals.append(portal)
-            if portal.boss_exit_idx > -1:
-                current_boss = portal
+    """Puts each boss exit on a portal its dungeon owns, preferring a non-destination one that reaches the boss."""
+    choices = {}
+    for d_name, (d_boss, exit_idx) in boss_exits.items():
+        owned = [world.get_portal(p, player) for p in owned_portals(world, player, d_name)]
+        possible_portals = [p for p in owned if not p.destination] or owned
         if len(possible_portals) == 1:
-            if possible_portals[0] != current_boss:
-                possible_portals[0].change_boss_exit(current_boss.boss_exit_idx)
-                current_boss.change_boss_exit(-1)
-        else:
-            reachable_portals = []
-            for portal in possible_portals:
-                start_area = portal.door.entrance.parent_region
-                state = ExplorationState(dungeon=d_name)
-                state.visit_region(start_area)
-                state.add_all_doors_check_unattached(start_area, world, player)
-                explore_state_not_inaccessible(state, world, player)
-                if state.visited_at_all(world.get_region(d_boss, player)):
-                    reachable_portals.append(portal)
-            if len(reachable_portals) == 0:
-                reachable_portals = possible_portals
-            unreachable = world.inaccessible_regions[player]
-            filtered = []
-            for reachable in reachable_portals:
-                for entrance in reachable.door.entrance.connected_region.entrances:
-                    parent = entrance.parent_region
-                    if parent.type != RegionType.Dungeon and parent.name not in unreachable:
-                        filtered.append(reachable)
-            if 0 < len(filtered) < len(reachable_portals):
-                reachable_portals = filtered
-            chosen_one = random.choice(reachable_portals) if len(reachable_portals) > 1 else reachable_portals[0]
-            chosen_one.chosen = True
-            if chosen_one != current_boss:
-                chosen_one.change_boss_exit(current_boss.boss_exit_idx)
-                current_boss.change_boss_exit(-1)
+            choices[exit_idx] = possible_portals[0]
+            continue
+        reachable_portals = []
+        for portal in possible_portals:
+            start_area = portal.door.entrance.parent_region
+            state = ExplorationState(dungeon=d_name)
+            state.visit_region(start_area)
+            state.add_all_doors_check_unattached(start_area, world, player)
+            explore_state_not_inaccessible(state, world, player)
+            if state.visited_at_all(world.get_region(d_boss, player)):
+                reachable_portals.append(portal)
+        if len(reachable_portals) == 0:
+            reachable_portals = possible_portals
+        unreachable = world.inaccessible_regions[player]
+        filtered = []
+        for reachable in reachable_portals:
+            for entrance in reachable.door.entrance.connected_region.entrances:
+                parent = entrance.parent_region
+                if parent.type != RegionType.Dungeon and parent.name not in unreachable:
+                    filtered.append(reachable)
+        if 0 < len(filtered) < len(reachable_portals):
+            reachable_portals = filtered
+        chosen_one = random.choice(reachable_portals) if len(reachable_portals) > 1 else reachable_portals[0]
+        chosen_one.chosen = True
+        choices[exit_idx] = chosen_one
+    for portal in world.dungeon_portals[player]:  # clear first: a moved portal may hold another dungeon's index
+        if portal.boss_exit_idx > -1 and choices.get(portal.boss_exit_idx) is not portal:
+            portal.change_boss_exit(-1)
+    for exit_idx, portal in choices.items():
+        if portal.boss_exit_idx != exit_idx:
+            portal.change_boss_exit(exit_idx)
 
 
 def convert_to_sectors(region_names, world, player):
@@ -2938,7 +2956,6 @@ def find_valid_combination(builder, target, start_regions, world, player, drop_k
     start_regions, event_starts = filter_start_regions(builder, start_regions, world, player)
 
     key_layout = build_key_layout(builder, start_regions, proposal, event_starts, world, player)
-    determine_prize_lock(key_layout, world, player)
     while not validate_key_layout(key_layout, world, player):
         itr += 1
         if itr >= len(sample_list):
@@ -3775,6 +3792,8 @@ def explore_state_not_inaccessible(state, world, player):
     while len(state.avail_doors) > 0:
         door = state.next_avail_door().door
         connect_region = world.get_entrance(door.name, player).connected_region
+        if connect_region is None:  # unconnected, e.g. the Sanctuary mirror route below intensity 3
+            continue
         if state.can_traverse(door) and not state.visited(connect_region) and connect_region.type == RegionType.Dungeon:
             state.visit_region(connect_region)
             state.add_all_doors_check_unattached(connect_region, world, player)
@@ -4954,7 +4973,8 @@ def prep_world_for_doors_prototype(world, player):
     for edge_a, edge_b in interior_doors:
         connect_interior_doors(edge_a, edge_b, world, player)
 
-    create_dungeon_pool(world, player)
+    if not world.dungeon_pool.get(player):  # dungeon_entrances: free creates it before entrance shuffle
+        create_dungeon_pool(world, player)
 
     if not world.doorShuffle[player] == 'vanilla':
         fix_big_key_doors_with_ugly_smalls(world, player)

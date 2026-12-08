@@ -139,6 +139,33 @@ CLI: `--doorShuffle [vanilla|basic|partitioned|crossed]`
 * Level 2 - Same as Level 1 plus open edges and both types of straight staircases are shuffled.
 * Level 3 -  Same as Level 2 plus Dungeon Lobbies are shuffled. The default.
 
+### Dungeon Entrances
+
+* Vanilla - Each overworld entrance and drop belongs to its usual dungeon. The default.
+* Free - Entrances and drops may belong to a different dungeon. Desert Palace may end up with one entrance while another dungeon gains Desert's back door, or the Skull Woods drops may lead into Eastern Palace.
+
+Every dungeon keeps one entrance of its own: Hyrule Castle South (plus Sanctuary in standard), Desert South, Turtle Rock Main, Skull Woods' back entrance, and the only entrance of every other dungeon. Entrance shuffle still decides where each entrance sits.
+
+Free only applies when both of these hold, and otherwise does nothing:
+
+* Entrance shuffle is on and is not Swapped. With Swapped, Free has no effect and generation warns.
+* Door shuffle mixes dungeons: Partitioned, Paired, Crossed, or custom pools. Entrances only change hands between dungeons that share a door pool.
+
+Below intensity 4 a drop stays with the dungeon whose rooms it lands in; from intensity 4 a drop may belong to any dungeon its door pool allows.
+
+Same-world entrance modes still keep every dungeon in one world, and Lite still keeps its light world and dark world dungeon promises. Cluster modes (Dungeons Simple, Simple, Restricted) move a dungeon to a spot of a different size, so a single-entrance dungeon can take the Skull Woods or Desert spot and all of its entrances.
+
+In the per-entrance modes (Dungeons Full, Full, Lite, Lean, Crossed), the Skull Woods Shuffle option decides how much of Skull Woods holds together. In the cluster modes, the forest entrances stay at the forest whatever the option, and Insanity shuffles every entrance and drop on its own.
+
+* Restricted - All of Skull Woods stays Skull Woods.
+* Original - The forest entrances and drops stay together but may become another dungeon (all 4 drops are linked to the 3 entrances). The back entrance is independent.
+* Loose - Each forest entrance may become a different dungeon. The drops stay in place, and each may belong to any eligible dungeon: one in the same door pool, in the same world where the entrance mode keeps dungeons in one world, and sharing a sector where the intensity binds them.
+* Followlinked - With linked drops, each linked entrance and drop pair changes hands together. Without them, every entrance and drop is on its own.
+
+Loose and Followlinked give Free the most room. Free needs the Experimental or Biased dungeon shuffle algorithm.
+
+CLI: `--dungeon_entrances [vanilla|free]`
+
 ### Door Type Shuffle
 
 Four options here, and all of them only take effect if Dungeon Door Shuffle is not vanilla:

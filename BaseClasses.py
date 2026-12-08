@@ -84,6 +84,9 @@ class World(object):
         self.pool_adjustment = {}
         self.key_layout = defaultdict(dict)
         self.dungeon_portals = defaultdict(list)
+        self.entrance_owner = defaultdict(dict)  # portal or Drop Portal region -> owning dungeon; missing is vanilla
+        self.dungeon_spot_size = {}  # cluster modes: player -> dungeon -> size of the spot it takes
+        self.spot_occupant = {}  # cluster modes: player -> {'Skull Woods': dungeon on that spot}
         self._portal_cache = {}
         self.sanc_portal = {}
         self.fish = BabelFish()
@@ -160,6 +163,7 @@ class World(object):
             set_player_attr('door_self_loops', False)
             set_player_attr('door_type_mode', 'original')
             set_player_attr('door_type_distribution', 'pooled')
+            set_player_attr('dungeon_entrances', 'vanilla')
             set_player_attr('trap_door_mode', 'optional')
             set_player_attr('key_logic_algorithm', 'partial')
             set_player_attr('aga_randomness', True)
@@ -2289,6 +2293,7 @@ class Portal(object):
         self.light_world = False
         self.chosen = False
         self.assigned = False
+        self.dungeon_id = None  # the entrance's dungeon id byte when its owner is not the vanilla one
 
     def find_portal_entrance(self):
         p_region = self.door.entrance.connected_region
@@ -2298,6 +2303,9 @@ class Portal(object):
     def change_boss_exit(self, exit_idx):
         self.default = False
         self.boss_exit_idx = exit_idx
+
+    def change_dungeon(self, new_dungeon_id):
+        self.dungeon_id = None if new_dungeon_id is None else new_dungeon_id * 2
 
     def change_door(self, new_door):
         if new_door != self.door:
@@ -2645,6 +2653,7 @@ class Spoiler(object):
         self.doors = {}
         self.doorTypes = {}
         self.lobbies = {}
+        self.entrance_owners = {}
         self.medallions = {}
         self.bottles = {}
         self.drops = {}
@@ -2761,6 +2770,8 @@ class Spoiler(object):
                          'code': {p: Settings.make_code(self.world, p) for p in range(1, self.world.players + 1)},
                          'seed': self.world.seed
                          }
+        if any(mode != 'vanilla' for mode in self.world.dungeon_entrances.values()):
+            self.metadata['dungeon_entrances'] = self.world.dungeon_entrances
 
         for p in range(1, self.world.players + 1):
             from ItemList import set_default_triforce
@@ -2873,6 +2884,21 @@ class Spoiler(object):
                     if fall.pit_terminal is not None:
                         self.set_lobby(drop.region, fall.pit_terminal.name, player)
 
+        from source.dungeon.DungeonEntrances import free_active, owned_drops, owned_portals  # imports BaseClasses
+        from source.dungeon.DungeonGenerationCommon import dungeon_portals
+        from source.overworld.EntranceShuffle2 import drop_map, portal_exit_map
+        self.entrance_owners = {}
+        for player in range(1, self.world.players + 1):
+            if free_active(self.world, player):
+                # the hole connected to each drop region, which differs from drop_map when holes are shuffled
+                hole_of = {region: next((e.name for e in self.world.get_region(region, player).entrances
+                                         if e.name in drop_map), hole) for hole, region in drop_map.items()}
+                for dungeon in dungeon_portals:
+                    for name in owned_portals(self.world, player, dungeon) + owned_drops(self.world, player, dungeon):
+                        # the exit (portals) or hole (drops) joins this entry to the Entrances section
+                        self.entrance_owners[(name, player)] = {'player': player, 'entrance': name, 'owner': dungeon,
+                                                                'exit': portal_exit_map.get(name, hole_of.get(name))}
+
     def to_json(self):
         self.parse_meta()
         self.parse_data()
@@ -2880,6 +2906,8 @@ class Spoiler(object):
         out['Entrances'] = list(self.entrances.values())
         out['Doors'] = list(self.doors.values())
         out['Lobbies'] = list(self.lobbies.values())
+        if self.entrance_owners:
+            out['Dungeon Entrances'] = list(self.entrance_owners.values())
         out['DoorTypes'] = list(self.doorTypes.values())
         out.update(self.locations)
         out['Starting Inventory'] = self.startinventory
@@ -2990,6 +3018,8 @@ class Spoiler(object):
                         outfile.write(f"Trap Door Mode:                  {self.metadata['trap_door_mode'][player]}\n")
                         outfile.write(f"Decouple Doors:                  {yn(self.metadata['decoupledoors'][player])}\n")
                         outfile.write(f"Spiral Stairs can self-loop:     {yn(self.metadata['door_self_loops'][player])}\n")
+                        if self.metadata.get('dungeon_entrances', {}).get(player) == 'free':
+                            outfile.write(f"Dungeon Entrances:               {self.metadata['dungeon_entrances'][player]}\n")
                     outfile.write(f"Experimental:                    {yn(self.metadata['experimental'][player])}\n")
                     outfile.write(f"Dungeon Counters:                {self.metadata['dungeon_counters'][player]}\n")
                     outfile.write('\n')
@@ -3078,6 +3108,13 @@ class Spoiler(object):
                     [f"{'Player {0}: '.format(entry['player']) if self.world.players > 1 else ''}{entry['lobby_name']}: {entry['door_name']}"
                      for
                      entry in self.lobbies.values()]))
+            if self.entrance_owners and 'entrances' in self.settings:
+                outfile.write('\n\nDungeon Entrances:\n\n')
+                outfile.write('\n'.join(
+                    [f"{'Player {0}: '.format(entry['player']) if self.world.players > 1 else ''}"
+                     f"{entry['entrance']} ({entry['owner']}) <= "
+                     f"{self.world.fish.translate('meta', 'entrances', entry['exit'])}"
+                     for entry in self.entrance_owners.values()]))
             if self.doorTypes  and 'doors' in self.settings:
                 # doorNames: For some reason these come in combined, somehow need to split on the thing to translate
                 # doorTypes: Small Key, Bombable, Bonkable
@@ -3346,10 +3383,11 @@ overworld_map_mode = {'default': 0, 'compass': 1, 'map': 2}
 trap_door_mode = {'vanilla': 0, 'optional': 1, 'boss': 2, 'oneway': 3}
 key_logic_algo = {'dangerous': 0, 'partial': 1, 'strict': 2, 'static': 3, 'experimental': 4}
 
-# byte 13: SSDD MDD? (skullwoods, linked_drops, mirrorscroll, door_type_distribution, ? 1 free bit)
+# byte 13: SSDD MDDE (skullwoods, linked_drops, mirrorscroll, door_type_distribution, dungeon_entrances)
 skullwoods_mode = {'original': 0, 'restricted': 1, 'loose': 2, 'followlinked': 3}
 linked_drops_mode = {'unset': 0, 'linked': 1, 'independent': 2}
 door_type_distribution_mode = {'vanilla': 0, 'pooled': 1, 'crossed': 2, 'chaos': 3}
+dungeon_entrances_mode = {'vanilla': 0, 'free': 1}
 
 # todo: dungeon shuffle algorithm: 4-5 options?
 
@@ -3404,7 +3442,8 @@ class Settings(object):
              | trap_door_mode[w.trap_door_mode[p]] << 3 | key_logic_algo[w.key_logic_algorithm[p]]),
 
             (skullwoods_mode[w.skullwoods[p]] << 6 | linked_drops_mode[w.linked_drops[p]] << 4
-             | (0x8 if w.mirrorscroll[p] else 0) | door_type_distribution_mode[w.door_type_distribution[p]] << 1),
+             | (0x8 if w.mirrorscroll[p] else 0) | door_type_distribution_mode[w.door_type_distribution[p]] << 1
+             | dungeon_entrances_mode[w.dungeon_entrances[p]]),
         ])
         return base64.b64encode(code, "+-".encode()).decode()
 
@@ -3484,6 +3523,7 @@ class Settings(object):
             args.linked_drops[p] = r(linked_drops_mode)[(settings[13] & 0x30) >> 4]
             args.mirrorscroll[p] = True if settings[13] & 0x8 else False
             args.door_type_distribution[p] = r(door_type_distribution_mode)[(settings[13] & 0x6) >> 1]
+            args.dungeon_entrances[p] = r(dungeon_entrances_mode)[settings[13] & 0x1]
 
 
 class KeyRuleType(FastEnum):

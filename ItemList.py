@@ -1,5 +1,6 @@
 from collections import namedtuple, defaultdict
 import logging
+from Dungeons import dungeon_table
 import math
 import RaceRandom as random
 
@@ -634,6 +635,14 @@ def fill_prizes(world, attempts=15):
         placed_prizes = [loc.item.name for loc in crystal_locations if loc.item is not None]
         unplaced_prizes = [crystal for crystal in crystals if crystal.name not in placed_prizes]
         empty_crystal_locations = [loc for loc in crystal_locations if loc.item is None]
+        from KeyDoorShuffle import self_gating_prizes
+        # a dungeon never holds a prize that a gate before one of its own starts needs
+        for dungeon_name, refused in self_gating_prizes(world, player).items():
+            loc = world.get_location(dungeon_table[dungeon_name].prize, player)
+            if loc.item is not None and loc.item.name in refused:
+                raise FillError(f'{loc.item.name} placed at {loc.name}, but {dungeon_name} is entered through a gate '
+                                f'that needs it')
+            loc.item_rule = lambda item, rule=loc.item_rule, refused=refused: rule(item) and item.name not in refused
 
         for attempt in range(attempts):
             try:

@@ -2,6 +2,7 @@ import logging
 import unittest
 
 import Main
+from KeyDoorShuffle import self_gating_prizes
 from CLI import parse_cli
 from source.classes.BabelFish import BabelFish
 
@@ -13,9 +14,9 @@ class Stop(Exception):
 
 
 class TestPrizeRelevantSpheres(unittest.TestCase):
-    """A dungeon with a prize and a portal at Ganons Tower or the Pyramid Fairy keys its counters by whether the prize
-    is in hand. The key logic's sphere graph (prize lobby closed; futures cover it open) must find those counters behind
-    every small key door, or the rooms beyond them are missing from the logic and their keys go unseen."""
+    """A dungeon with a prize and a portal at Ganons Tower or the Pyramid Fairy refuses the prizes that gate needs, so
+    its gated start is open. The key logic's sphere graph must find every counter behind every small key door, or the
+    rooms beyond them are missing from the logic and their keys go unseen."""
 
     def test_spheres_cover_every_counter(self):
         # basic doors, full entrance shuffle: Turtle Rock's Eye Bridge portal is at the Pyramid Fairy
@@ -37,8 +38,9 @@ class TestPrizeRelevantSpheres(unittest.TestCase):
             Main.find_keylock = original
             logging.disable(logging.NOTSET)
         key_layout = world.key_layout[1]['Turtle Rock']
-        self.assertTrue(key_layout.prize_relevant)
-        counted = {loc for counter in key_layout.key_counters.values() if not counter.prize_doors_opened
+        # the gated start is open: Turtle Rock refuses the Big Bomb crystals instead
+        self.assertEqual({'Crystal 5', 'Crystal 6'}, self_gating_prizes(world, 1)['Turtle Rock'])
+        counted = {loc for counter in key_layout.key_counters.values()
                    for loc in set(counter.free_locations) | set(counter.key_only_locations) | set(counter.other_locations)}
         _, sphered = world.key_logic[1]['Turtle Rock'].new_logic.get_relevant_regions_and_locations()
         self.assertEqual([], sorted(loc.name for loc in counted - set(sphered)))

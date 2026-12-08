@@ -218,6 +218,12 @@
       "chaos"
     ]
   },
+  "dungeon_entrances": {
+    "choices": [
+      "vanilla",
+      "free"
+    ]
+  },
   "trap_door_mode": {
     "choices": [
       "vanilla",

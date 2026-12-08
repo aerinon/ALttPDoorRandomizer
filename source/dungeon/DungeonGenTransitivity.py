@@ -11,11 +11,11 @@ from Utils import flatten
 
 from source.dungeon.DungeonGenerationCommon import hanger_from_door, hook_from_door, hanger_key, hook_key, can_connect
 from source.dungeon.DungeonGenerationCommon import crystal_allows, pit_barrier
-from source.dungeon.DungeonGenerationCommon import is_boss_trap, GenerationException
+from source.dungeon.DungeonGenerationCommon import is_boss_trap, is_blind_escort_door, GenerationException
 from source.dungeon.DungeonGenSectorDesc import CrystalConstraint, SimpleExplorationState
 from source.dungeon import TransitivityModel as transitivity_model
-from source.dungeon.DropPortals import drop_parent_region, is_drop_portal, is_escape_builder, portal_overworld_side
-from source.dungeon.DropPortals import sector_drop_portals
+from source.dungeon.DropPortals import drop_parent_region, is_drop_portal, is_escape_builder, landing_only_by_hole
+from source.dungeon.DropPortals import portal_overworld_side, sector_drop_portals
 
 logger = logging.getLogger('tlogger')
 # for handler in logger.handlers[:]:
@@ -217,7 +217,9 @@ class ConstraintInfo:
                     self.init_portals.append(s)
             for d in s.outstanding_doors:
                 self.door_sector_map[d] = s
-                self.shape_map[d] = s.descriptor.shape_construct[d]
+                # the descriptor's portal flag predates LocalSearch's per-seed portal choices and lobby links
+                shape = s.descriptor.shape_construct[d]
+                self.shape_map[d] = (d.portalAble and not (d.blocked or is_boss_trap(d)),) + shape[1:]
                 if d.traversal_only:
                     self.constraints.append(Constraint(ConstraintType.Portal, [d], None))
                 if d in s.descriptor.crystal_switch_doors:
@@ -268,7 +270,7 @@ class ConstraintInfo:
         self.path_checks = [c for c in (self.escape, self.blind) if c is not None]
         primary_portals = {id(p): p for s in sector_list for p in s.portals if portal_may_be_primary(p, sector_list)}
         # a portal the stitcher already linked has its lobby door, no longer outstanding
-        primary_linked = any(p.door not in self.door_sector_map and not p.door.deadEnd for p in primary_portals.values())
+        primary_linked = any(p.door not in self.door_sector_map and primary_lobby(p.door, self) for p in primary_portals.values())
         self.primary_portal_required = bool(primary_portals) and not primary_linked
         self.primary_portal_doors = [p.door for p in primary_portals.values() if p.door in self.door_sector_map]
 
@@ -358,7 +360,7 @@ class ConstraintInfo:
         """('start' | 'dependent' | None, the portals leading out onto the hole's overworld side)."""
         world, player = region.world, region.player
         parent = drop_parent_region(region)
-        if is_escape_builder(builder.name, flags.std_flag) or parent is None:
+        if parent is None or (is_escape_builder(builder.name, flags.std_flag) and not landing_only_by_hole(region, sector_list)):
             return None, []
         if parent.name not in world.inaccessible_regions[player]:
             return 'start', []
@@ -722,19 +724,26 @@ ConstraintInfo.door_type_index = _door_type_index
 
 def valid_portal(door, match_door, c_info):
     """Whether door may be the lobby of match_door's portal: the stitcher's candidate filter for that portal's role, the
-    same however late in the search the portal is connected."""
+    same however late in the search the portal is connected. Whether it may be the primary portal's lobby is
+    primary_lobby."""
     builder = c_info.builder
     hc_flag = c_info.flags.std_flag and 'Hyrule Castle' in builder.name
     rupee_bow_flag = hc_flag and c_info.flags.rupee_bow_flag
     destination = all(p.destination for p in c_info.door_sector_map[match_door].portals)
     return (door.portalAble
+            and not is_blind_escort_door(door, c_info.flags.world, c_info.flags.player)
             and (not c_info.flags.vanilla_traps or not door.blocked or is_boss_trap(door))
             # a destination portal is left through to reach its overworld side (the stitcher's destination filter)
             and (not destination or (door.passage and (not c_info.flags.std_flag or not door.standard_restricted)
                                      and (not rupee_bow_flag or not door.rupee_bow_restricted)))
             and (destination or ((not hc_flag or not door.standard_restricted)
-                                and (not rupee_bow_flag or not door.rupee_bow_restricted)
-                                and (c_info.flags.bk_shuffle_flag or not door.bk_shuffle_req or builder.split_flag))))
+                                 and (not rupee_bow_flag or not door.rupee_bow_restricted))))
+
+
+def primary_lobby(door, c_info):
+    """The stitcher gives the primary portal a door that is no dead end and, unless the big key may be anywhere, needs
+    no big key to leave (bk_shuffle_req); other portals may take either."""
+    return not door.deadEnd and (not door.bk_shuffle_req or c_info.flags.bk_shuffle_flag or c_info.builder.split_flag)
 
 
 def violates_restriction(a, b, c_info):
@@ -743,11 +752,11 @@ def violates_restriction(a, b, c_info):
 
 
 def primary_portal_possible(connection_map, c_info, complete=False):
-    """The stitcher picks its primary portal from the portals that may be primary and gives it a door that is not a
-    dead end; the others may take dead ends. Until complete, an unconnected portal can still take such a door."""
+    """The stitcher picks its primary portal from the portals that may be primary and gives it a primary_lobby door.
+    Until complete, an unconnected portal can still take such a door."""
     if not c_info.primary_portal_required:
         return True
-    return any((p not in connection_map and not complete) or (p in connection_map and not connection_map[p].deadEnd)
+    return any((p not in connection_map and not complete) or (p in connection_map and primary_lobby(connection_map[p], c_info))
                for p in c_info.primary_portal_doors)
 
 

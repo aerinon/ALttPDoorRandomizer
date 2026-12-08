@@ -322,8 +322,6 @@ class SimpleExplorationState:
                 if location.name in flooded_keys_reverse.keys() and self.location_found(
                         flooded_keys_reverse[location.name]):
                     self.perform_event(flooded_keys_reverse[location.name])
-                # if '- Prize' in location.name:
-                #     self.prize_received = True
         for ext in region.exits:
             door = ext.door
             if door is not None:

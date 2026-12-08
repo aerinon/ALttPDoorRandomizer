@@ -20,6 +20,7 @@ from BaseClasses import ShopType, Region, Location, Door, DoorType, RegionType, 
 from DoorShuffle import compass_data, DROptions, boss_indicator, pit_boss_regions, dungeon_portals
 from Doors import pits_shuffled
 from source.dungeon.DropPortals import drop_portals
+from source.dungeon.DungeonEntrances import ESCAPE_EXIT_LIMIT, drop_owner, escape_exits, owned_portals
 from Dungeons import dungeon_music_addresses, dungeon_table
 from Regions import location_table, shop_to_location_table, retro_shops
 from RoomData import DoorKind
@@ -687,6 +688,8 @@ def patch_rom(world, rom, player, team, is_mystery=False):
         gt_portal.default = False
 
     for portal in world.dungeon_portals[player]:
+        if portal.dungeon_id is not None:
+            rom.write_byte(DUNGEON_ID_TABLE + portal.ent_offset, portal.dungeon_id)
         if not portal.default:
             offset = portal.ent_offset
             rom.write_byte(0x14577 + offset*2, portal.current_room())
@@ -1228,7 +1231,9 @@ def patch_rom(world, rom, player, team, is_mystery=False):
     rom.write_byte(0x13f0fa, 0x01 if block_sanc else 0x00)
 
     if prevent_rain:
-        portals = [world.get_portal('Hyrule Castle East', player), world.get_portal('Hyrule Castle West', player)]
+        portals = [world.get_portal(name, player) for name in escape_exits(world, player)]
+        if len(portals) > ESCAPE_EXIT_LIMIT:
+            raise Exception(f'The rain-state table holds {ESCAPE_EXIT_LIMIT} doors; Hyrule Castle has {len(portals)}')
         for idx, portal in enumerate(portals):
             x = idx*2
             room_idx = portal.door.roomIndex
@@ -1236,6 +1241,8 @@ def patch_rom(world, rom, player, team, is_mystery=False):
             write_int16(rom, 0x13f0f0+x, room_idx)
             rom.write_byte(0x13f0f6+x, room.position(portal.door).value)
             rom.write_byte(0x13f0f7+x, room.kind(portal.door).value)
+        if len(portals) < ESCAPE_EXIT_LIMIT:
+            write_int16(rom, 0x13f0f0 + len(portals)*2, 0xFFFF)  # ends the scan early
 
     # Bitfield - enable text box to show with free roaming items
     #
@@ -1284,17 +1291,20 @@ def patch_rom(world, rom, player, team, is_mystery=False):
         elif world.overworld_map[player] == 'map':
             if world.mapshuffle[player]:
                 compass_mode |= 0x40  # maps are wild
-        for dungeon, portal_list in dungeon_portals.items():
+        for dungeon in dungeon_portals:
+            portal_list = owned_portals(world, player, dungeon)
             ow_map_index = dungeon_table[dungeon].map_index
             if len(portal_list) == 1:
                 portal_idx = 0
             else:
                 if world.doorShuffle[player] not in ['vanilla', 'basic']:
-                    # the random choice excludes sanctuary
                     portal_idx = next((i for i, elem in enumerate(portal_list)
-                                       if world.get_portal(elem, player).chosen), random.choice([1, 2, 3]))
-                else:
-                    portal_idx = {'Hyrule Castle': 0, 'Desert Palace': 0, 'Skull Woods': 3, 'Turtle Rock': 3}[dungeon]
+                                       if world.get_portal(elem, player).chosen),
+                                      random.choice(list(range(1, len(portal_list)))))
+                else:  # the vanilla choice while its dungeon owns it, else the first owned portal
+                    vanilla_idx = {'Hyrule Castle': 0, 'Desert Palace': 0, 'Skull Woods': 3, 'Turtle Rock': 3}.get(dungeon, 0)
+                    vanilla_portal = dungeon_portals[dungeon][vanilla_idx]
+                    portal_idx = portal_list.index(vanilla_portal) if vanilla_portal in portal_list else 0
             portal = world.get_portal(portal_list[portal_idx], player)
             entrance = portal.find_portal_entrance()
             world_indicator = 0x01 if entrance.parent_region.type == RegionType.DarkWorld else 0x00
@@ -1615,6 +1625,7 @@ def pit_boss_sources(world, player):
 ENTRANCE_WORDS = {'room_id_a0': 0x14577, 'scroll_x_e2': 0x14AA9, 'scroll_y_e8': 0x14BB3, 'link_y_20': 0x14CBD,
                   'link_x_22': 0x14DC7, 'camera_y_618': 0x14ED1, 'camera_x_61c': 0x14FDB}
 ENTRANCE_BOUNDS = 0x14681
+DUNGEON_ID_TABLE = 0x151EF
 ENTRANCE_BYTES = {'blockset_aa1': 0x150E5, 'floor_a4': 0x1516A}
 ENTRANCE_LAYER, ENTRANCE_SCROLL_CONTROL, ENTRANCE_QUADRANT = 0x152F9, 0x1537E, 0x15403
 
@@ -1633,8 +1644,11 @@ def entrance_row_fields(entrance_id, landing):
 
 def write_drop_entrances(world, rom, player):
     """Writes the entrance row of every shuffled hole, even one landing on its own vanilla landing (as write_pitwarps).
-    Unshuffled, a hole keeps its vanilla row."""
+    Unshuffled, a hole keeps its vanilla row. A hole owned by another dungeon gets that dungeon's id."""
     for drop in drop_portals:
+        owner = drop_owner(world, player, drop.region)
+        if owner != drop.owner:
+            rom.write_byte(DUNGEON_ID_TABLE + drop.entrance_id, world.get_dungeon(owner, player).dungeon_id * 2)
         fall = world.get_door(drop.fall, player)
         if fall.pit_terminal is None:
             continue

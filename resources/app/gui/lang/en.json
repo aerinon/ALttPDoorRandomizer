@@ -91,6 +91,10 @@
     "randomizer.dungeon.door_type_distribution.crossed": "Crossed (Redistribute Across All Dungeons)",
     "randomizer.dungeon.door_type_distribution.chaos": "Chaos (Redistribute With Randomized Totals)",
 
+    "randomizer.dungeon.dungeon_entrances": "Dungeon Entrances",
+    "randomizer.dungeon.dungeon_entrances.vanilla": "Vanilla (Own entrances)",
+    "randomizer.dungeon.dungeon_entrances.free": "Free (Entrances may change dungeon)",
+
     "randomizer.dungeon.trap_door_mode": "Trap Door Removal",
     "randomizer.dungeon.trap_door_mode.vanilla": "No Removal",
     "randomizer.dungeon.trap_door_mode.optional": "Removed If Blocking Path",

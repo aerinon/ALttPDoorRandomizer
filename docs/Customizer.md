@@ -149,6 +149,16 @@ This must be defined by player. Each player number should be listed with the app
 
 Chris Houlihan and Links House should be specified together or not at all. 
 
+### entrance_owners
+
+Pins which dungeon owns a dungeon entrance when `dungeon_entrances: free` is active. Listed by player; each entry maps a portal name (e.g. `Desert West`) or a Drop Portal region (e.g. `Sewers Drop Portal`) to a dungeon name. Unlisted entrances keep their vanilla owner. An unknown portal or dungeon name is an error. Exported files list the full set of owners when `free` is active.
+
+```yaml
+entrance_owners:
+  1:
+    Desert West: Eastern Palace
+```
+
 ### doors
 
 This must be defined by player. Each player number should be listed with the appropriate sections. This section has three primary subsections: `lobbies`, `doors` and `key_logic`.

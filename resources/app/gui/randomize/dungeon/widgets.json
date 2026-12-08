@@ -77,6 +77,18 @@
         "padx": [20,0]
       }
     },
+    "dungeon_entrances": {
+      "type": "selectbox",
+      "default": "vanilla",
+      "options": [
+        "vanilla",
+        "free"
+      ],
+      "config": {
+        "width": 45,
+        "padx": [20,0]
+      }
+    },
     "trap_door_mode": {
       "type": "selectbox",
       "default": "optional",

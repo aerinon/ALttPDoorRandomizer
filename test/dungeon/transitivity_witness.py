@@ -7,7 +7,7 @@ from collections import deque
 
 from BaseClasses import CollectionState, CrystalBarrier, DoorType, RegionType
 from source.dungeon.DungeonGenerationCommon import hanger_from_door, hook_from_door
-from source.dungeon.DungeonGenTransitivity import portal_may_be_primary
+from source.dungeon.DungeonGenTransitivity import portal_may_be_primary, primary_lobby
 from source.dungeon.DropPortals import drop_parent_region, is_drop_portal, is_escape_builder, is_lobby_portal, sector_drop_portals
 
 ONE_WAY = (DoorType.Hole, DoorType.Warp)
@@ -161,9 +161,13 @@ def check_witness(solution):
     sector_list = solution.c_info.sector_list
     primary = [p for s in sector_list for p in s.portals if portal_may_be_primary(p, sector_list)]
     considered_doors = set(considered)
-    linked = any(p.door not in considered_doors and not p.door.deadEnd for p in primary)  # already given a lobby door
-    if primary and not linked and not any(p.door in cmap and not cmap[p.door].deadEnd for p in primary):
-        problems.append('no portal that may be primary has a door that is not a dead end')
+    linked = any(p.door not in considered_doors and primary_lobby(p.door, solution.c_info) for p in primary)  # already given a lobby door
+    if primary and not linked and not any(p.door in cmap and primary_lobby(cmap[p.door], solution.c_info) for p in primary):
+        problems.append('no portal that may be primary has a door the primary may take')
+    lobby_rooms = [b.roomIndex for a, b in cmap.items() if a.traversal_only and not b.traversal_only]
+    lobby_rooms += list(solution.c_info.portal_rooms)
+    if len(lobby_rooms) != len(set(lobby_rooms)):
+        problems.append('two lobbies in one room')
 
     considered_set = set(considered)
     must_reach = {r for s in solution.c_info.sector_list

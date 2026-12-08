@@ -135,6 +135,7 @@ def roll_settings(weights):
     ret.shuffletavern = get_choice_bool('shuffletavern')
     ret.skullwoods = get_choice('skullwoods')
     ret.linked_drops = get_choice('linked_drops')
+    ret.dungeon_entrances = get_choice('dungeon_entrances')
     ret.pseudoboots = get_choice_bool('pseudoboots')
     ret.mirrorscroll = get_choice_bool('mirrorscroll')
     ret.shopsanity = get_choice_bool('shopsanity')

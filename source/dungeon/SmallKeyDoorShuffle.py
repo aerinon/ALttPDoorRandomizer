@@ -10,9 +10,9 @@ from BaseClasses import DoorType, Door, RegionType, LocationType, dungeon_keys
 from DungeonGenerator import valid_region_to_explore, count_reserved_locations, ExplorationState
 from Items import ItemFactory
 from KeyDoorShuffle import build_key_layout, check_bk_special, count_key_drops, expand_key_state, flatten_pair_list, open_a_door, reduce_rules
-from KeyDoorShuffle import find_outside_connection, prize_relevance_sig2, count_free_locations, prize_or_event, reserved_location, blind_boss_unavail
+from KeyDoorShuffle import count_free_locations, prize_or_event, reserved_location, blind_boss_unavail
 from KeyDoorShuffle import count_small_key_only_locations, cnt_avail_big_locations
-from KeyDoorShuffle import create_key_counters, create_full_key_counter, prize_relevance, find_big_chest_locations
+from KeyDoorShuffle import create_key_counters, create_full_key_counter, find_big_chest_locations
 from Regions import dungeon_events
 from RoomData import DoorKind, PairedDoor
 from Utils import ncr, kth_combination
@@ -327,7 +327,6 @@ def find_valid_combination(builder, target, start_regions, world, player, drop_k
         logger.info('%s: %s', world.fish.translate("cli", "cli", "lowering.keys.candidates"), builder.name)
     proposal, proposed_bk_restrictions = None, None
     start_regions, event_starts = filter_start_regions(builder, start_regions, world, player)
-    # todo: figure out prize lock issues
     if is_key_layout_agnostic(builder, world, player):
         # in these cases any door combination should be fine
         combinations = ncr(len(key_door_pool), key_doors_needed)
@@ -432,7 +431,7 @@ def monte_carlo_algorithm(builder, key_door_pool, key_doors_needed, start_region
     for candidate in key_door_pool:
         cand_list = flatten_to_list(candidate)
         current_state = init_state.copy()
-        initialize_state(current_state, start_regions, builder, cand_list, world, player)
+        initialize_state(current_state, start_regions, cand_list, world, player)
         expand_state_for_picker(current_state, cand_list, key_doors_needed, world, player)
         found_smalls = count_small_key_only_locations(current_state)
         ttl_locations = count_free_locations(current_state, world, player)
@@ -468,7 +467,7 @@ def validate_key_proposal_large(proposal, init_state, all_smalls, builder, start
     extras = calc_extras(len(proposal), builder.name, world, player)
     flat_prop = flatten_pair_list(proposal)
     state = init_state.copy()
-    initialize_state(state, start_regions, builder, flat_prop, world, player)
+    initialize_state(state, start_regions, flat_prop, world, player)
     expand_state_for_picker(state, flat_prop, len(proposal), world, player)
     found_smalls = count_small_key_only_locations(state)
     ttl_locations = count_free_locations(state, world, player)
@@ -513,24 +512,12 @@ def expand_state_for_picker(state, cand_list, key_doors, world, player):
                 state.opened_doors.extend(set([d.door for d in state.big_doors]))
                 state.big_doors.clear()
                 changed = True
-        if not state.prize_doors_opened and state.prize_doors and any(l.name.endswith('- Prize') for l in state.found_locations):
-            state.prize_doors_opened = True
-            state.avail_doors.extend(state.prize_doors)
-            state.opened_doors.extend(set([d.door for d in state.prize_doors]))
-            state.prize_doors.clear()
-            changed = True
 
 
-def initialize_state(state, start_regions, builder, door_list, world, player):
+def initialize_state(state, start_regions, door_list, world, player):
     for region in start_regions:
-        dungeon_entrance, portal_door = find_outside_connection(region)
-        prize_relevant_flag = prize_relevance_sig2(start_regions, builder.name, dungeon_entrance, world.is_atgt_swapped(player))
-        if prize_relevant_flag:
-            state.append_door_to_list(portal_door, state.prize_doors)
-            state.prize_door_set[portal_door] = dungeon_entrance
-        else:
-            state.visit_region(region, key_checks=True)
-            state.add_all_doors_check_keys(region, door_list, world, player)
+        state.visit_region(region, key_checks=True)
+        state.add_all_doors_check_keys(region, door_list, world, player)
 
 
 def flatten_to_list(element):
@@ -1051,15 +1038,8 @@ def determine_big_key_logic(key_layout, world, player):
             if location.forced_big_key():
                 state.big_key_special = True
     for region in key_layout.start_regions:
-        dungeon_entrance, portal_door = find_outside_connection(region)
-        prize_relevant_flag = prize_relevance(key_layout, dungeon_entrance, world.is_atgt_swapped(player))
-        if prize_relevant_flag:
-            state.append_door_to_list(portal_door, state.prize_doors)
-            state.prize_door_set[portal_door] = dungeon_entrance
-            key_layout.prize_relevant = prize_relevant_flag
-        else:
-            state.visit_region(region, key_checks=True)
-            state.add_all_doors_check_keys(region, flat_proposal, world, player)
+        state.visit_region(region, key_checks=True)
+        state.add_all_doors_check_keys(region, flat_proposal, world, player)
     expand_key_state(state, flat_proposal, world, player)
 
     # expand the state without opening big key doors

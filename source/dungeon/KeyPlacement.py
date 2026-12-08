@@ -9,8 +9,6 @@ def create_exhaustive_placement_rules(key_layout, bk_restrictions, world, player
     if max_ctr is None:
         return False
     for code, key_counter in key_layout.key_counters.items():
-        if skip_key_counter_due_to_prize(key_layout, key_counter):
-            continue  # we have the prize, we are not concerned about this case
         accessible_loc = set()
         accessible_loc.update(key_counter.free_locations)
         accessible_loc.update(key_counter.key_only_locations)
@@ -41,7 +39,6 @@ def create_exhaustive_placement_rules(key_layout, bk_restrictions, world, player
                 rule.bk_conditional_set = conditional_set
                 rule.needed_keys_wo_bk = min_keys
                 rule.check_locations_wo_bk = set(filter_big_chest(accessible_loc))
-                rule.prize_relevance = key_layout.prize_relevant if rule_prize_relevant(key_counter) else None
             if valid_rule:
                 key_logic.placement_rules.append(rule)
                 adjust_locations_rules(key_logic, rule, accessible_loc, key_layout, key_counter, max_ctr)
@@ -49,38 +46,32 @@ def create_exhaustive_placement_rules(key_layout, bk_restrictions, world, player
     return True
 
 
-def skip_key_counter_due_to_prize(key_layout, key_counter):
-    return key_layout.prize_relevant and key_counter.prize_received and not key_counter.prize_doors_opened
-
-
-def find_counter_hint(opened_doors, bk_hint, key_layout, prize_flag):
-    cid = counter_id(opened_doors, bk_hint, key_layout.flat_prop, key_layout.prize_relevant, prize_flag)
+def find_counter_hint(opened_doors, bk_hint, key_layout):
+    cid = counter_id(opened_doors, bk_hint, key_layout.flat_prop)
     if cid in key_layout.key_counters.keys():
         return cid, key_layout.key_counters[cid]
     if not bk_hint:
-        cid = counter_id(opened_doors, True, key_layout.flat_prop, key_layout.prize_relevant, prize_flag)
+        cid = counter_id(opened_doors, True, key_layout.flat_prop)
         if cid in key_layout.key_counters.keys():
             return cid, key_layout.key_counters[cid]
     return None, None
 
 
 def find_max_counter(key_layout):
-    max_cid, max_counter = find_counter_hint(dict.fromkeys(key_layout.flat_prop), False, key_layout, True)
+    max_cid, max_counter = find_counter_hint(dict.fromkeys(key_layout.flat_prop), False, key_layout)
     if max_counter is None:
         return None
     if len(max_counter.child_doors) > 0:
-        max_cid, max_counter = find_counter_hint(dict.fromkeys(key_layout.flat_prop), True, key_layout, True)
+        max_cid, max_counter = find_counter_hint(dict.fromkeys(key_layout.flat_prop), True, key_layout)
     if max_cid and not all(c == '1' for c in max_cid[1:]):
         raise Exception(f'Max counter ID is not all 1s: {max_cid}')
         # logging.getLogger('').warning(f'Max counter ID is not all 1s: {max_cid}')
     return max_counter
 
-def counter_id(opened_doors, bk_unlocked, flat_proposal, prize_relevant, prize_flag):
+def counter_id(opened_doors, bk_unlocked, flat_proposal):
     s_id = '1' if bk_unlocked else '0'
     for d in flat_proposal:
         s_id += '1' if d in opened_doors.keys() else '0'
-    if prize_relevant:
-        s_id += '1' if prize_flag else '0'
     return s_id
 
 def big_key_progress(key_counter):
@@ -132,9 +123,6 @@ def forced_big_key_avail(locations):
 
 def filter_big_chest(locations):
     return [x for x in locations if '- Big Chest' not in x.name]
-
-def rule_prize_relevant(key_counter):
-    return not key_counter.prize_doors_opened and not key_counter.prize_received
 
 def create_inclusive_rule(key_layout, max_ctr, code, key_counter, blocked_loc, accessible_loc, min_keys, world, player):
     key_logic = key_layout.key_logic

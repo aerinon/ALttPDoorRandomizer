@@ -2,10 +2,13 @@ import RaceRandom as random
 import logging
 import copy
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from BaseClasses import RegionType
 
+from source.dungeon.DropPortals import drop_portal_by_region
 from source.overworld.EntranceData import door_addresses
+
+Overworld_Types = {RegionType.LightWorld, RegionType.DarkWorld}
 
 
 class EntrancePool(object):
@@ -25,6 +28,10 @@ class EntrancePool(object):
         self.original_entrances = set()
         self.original_exits = set()
         self.same_world_restricted = {}
+        self.by_owner = False  # dungeon exits group and take worlds by dungeon_entrances: free owner
+        self.fixed_world = {}  # by_owner: exit or Drop Portal region -> the world entrance shuffle leaves it in
+        self.fixed_entrance = {}  # by_owner: portal -> the overworld entrance entrance shuffle never moves it from
+        self.spot_shuffled = False  # cluster modes with dungeon_entrances: free placed dungeons on spots by owner
 
         self.world = world
         self.player = player
@@ -78,6 +85,10 @@ def link_entrances_new(world, player):
     avail_pool.default_map = default_map
     avail_pool.one_way_map = one_way_map
     avail_pool.combine_map = {**default_map, **one_way_map}
+    avail_pool.by_owner = shuffles_by_owner(world, player)
+    if avail_pool.by_owner:
+        avail_pool.fixed_world = fixed_owner_worlds(world, player)
+        avail_pool.fixed_entrance = fixed_owner_entrances(world, player)
 
     # setup mandatory connections
     for exit_name, region_name in mandatory_connections:
@@ -100,9 +111,13 @@ def link_entrances_new(world, player):
         if avail_pool.is_standard():
             do_standard_connections(avail_pool)
         pool_list = mode_cfg['pools'] if 'pools' in mode_cfg else {}
+        by_spot = shuffles_by_spot(world, player)
         for pool_name, pool in pool_list.items():
             special_shuffle = pool['special'] if 'special' in pool else None
-            if special_shuffle == 'drops':
+            if by_spot and (special_shuffle in spot_specials or pool_name in spot_pools):
+                if not avail_pool.spot_shuffled:
+                    do_spot_shuffle(avail_pool, mode_cfg)
+            elif special_shuffle == 'drops':
                 handle_skull_woods_drops(avail_pool, pool['entrances'], mode_cfg)
             elif special_shuffle == 'fixed_shuffle':
                 do_fixed_shuffle(avail_pool, pool['entrances'], mode_cfg)
@@ -123,6 +138,8 @@ def link_entrances_new(world, player):
                 do_limited_shuffle_exclude_drops(pool, avail_pool)
             elif special_shuffle == 'limited_dw':
                 do_limited_shuffle_exclude_drops(pool, avail_pool, False)
+            elif special_shuffle == 'vanilla' and pool_name == 'skull_layout':
+                do_skull_layout(pool, avail_pool, mode_cfg)
             elif special_shuffle == 'vanilla':
                 do_vanilla_connect(pool, avail_pool)
             elif special_shuffle == 'skull':
@@ -180,6 +197,10 @@ def do_main_shuffle(entrances, exits, avail, mode_def):
     cross_world = mode_def['cross_world'] == 'on' if 'cross_world' in mode_def else False
     keep_together = mode_def['keep_drops_together'] == 'on' if 'keep_drops_together' in mode_def else True
     avail.coupled = mode_def['decoupled'] != 'on' if 'decoupled' in mode_def else True
+    if avail.by_owner and not avail.world.shuffle_ganon[avail.player]:
+        gt = 'Agahnims Tower' if avail.world.is_atgt_swapped(avail.player) else 'Ganons Tower'
+        if gt in entrances and 'Ganons Tower Exit' in exits:
+            avail.fixed_world['Ganons Tower Exit'] = entrance_world(avail, gt)
     do_holes_and_linked_drops(entrances, exits, avail, cross_world, keep_together)
 
     if not avail.coupled:
@@ -198,6 +219,12 @@ def do_main_shuffle(entrances, exits, avail, mode_def):
                 connect_swap('Agahnims Tower', 'Ganons Tower Exit', avail)
                 entrances.remove('Ganons Tower')
                 exits.remove('Agahnims Tower Exit')
+        elif avail.world.is_atgt_swapped(avail.player):
+            # Ganons Tower belongs at Agahnims Tower, which a later pool places; this pool takes Agahnims Tower's exit
+            if 'Ganons Tower Exit' in exits and 'Agahnims Tower' in avail.entrances and avail.coupled:
+                exits.remove('Ganons Tower Exit')
+                if 'Agahnims Tower Exit' in avail.exits and 'Agahnims Tower Exit' not in exits:
+                    exits.add('Agahnims Tower Exit') if isinstance(exits, set) else exits.append('Agahnims Tower Exit')
         elif 'Ganons Tower' in entrances:
             connect_two_way('Ganons Tower', 'Ganons Tower Exit', avail)
             entrances.remove('Ganons Tower')
@@ -244,10 +271,13 @@ def do_main_shuffle(entrances, exits, avail, mode_def):
     rem_entrances, rem_exits = set(), set()
     if not cross_world:
         determine_dungeon_restrictions(avail)
+        if avail.by_owner:
+            plan_cave_worlds(entrances, exits, avail)
         mand_exits = figure_out_must_exits_same_world(entrances, exits, avail)
         must_exit_lw, must_exit_dw, lw_entrances, dw_entrances, multi_exit_caves = mand_exits
         lw_candidates = filter_restricted_caves(multi_exit_caves, 'LightWorld', avail)
         other_candidates = [x for x in multi_exit_caves if x not in lw_candidates]  # remember those not passed in
+        serve_with_hole_caves(avail, must_exit_lw, lw_candidates, lw_entrances, exits)
         do_mandatory_connections(avail, lw_entrances, lw_candidates, must_exit_lw)
         multi_exit_caves = other_candidates + lw_candidates  # rebuild list from the lw_candidates and those not passed
         # remove old man house as connector - not valid for dw must_exit if it is a spawn point
@@ -261,6 +291,7 @@ def do_main_shuffle(entrances, exits, avail, mode_def):
             multi_exit_caves = new_mec
         dw_candidates = filter_restricted_caves(multi_exit_caves, 'DarkWorld', avail)
         other_candidates = [x for x in multi_exit_caves if x not in dw_candidates]  # remember those not passed in
+        serve_with_hole_caves(avail, must_exit_dw, dw_candidates, dw_entrances, exits)
         do_mandatory_connections(avail, dw_entrances, dw_candidates, must_exit_dw)
         multi_exit_caves = other_candidates + dw_candidates  # rebuild list from the dw_candidates and those not passed
         rem_entrances.update(lw_entrances)
@@ -358,7 +389,11 @@ def do_main_shuffle(entrances, exits, avail, mode_def):
         for x in left:
             if bonk_fairy_exception(avail, x):
                 lw_entrances.append(x) if x in LW_Entrances else dw_entrances.append(x)
-        do_same_world_connectors(lw_entrances, dw_entrances, multi_exit_caves, avail)
+        if avail.by_owner:
+            determine_dungeon_restrictions(avail)
+            do_same_world_owner_connectors(lw_entrances, dw_entrances, multi_exit_caves, avail)
+        else:
+            do_same_world_connectors(lw_entrances, dw_entrances, multi_exit_caves, avail)
         if avail.world.doorShuffle[avail.player] != 'vanilla':
             determine_dungeon_restrictions(avail)
             possibles = figure_out_possible_exits(rem_exits)
@@ -451,9 +486,9 @@ def do_holes_and_linked_drops(entrances, exits, avail, cross_world, keep_togethe
     if not avail.world.shuffle_ganon[avail.player]:
         if avail.inverted and 'Inverted Pyramid Hole' in holes_to_shuffle:
             connect_entrance('Inverted Pyramid Hole', 'Pyramid', avail)
-            connect_two_way('Pyramid Entrance', 'Pyramid Exit', avail)
+            connect_two_way('Inverted Pyramid Entrance', 'Pyramid Exit', avail)
             holes_to_shuffle.remove('Inverted Pyramid Hole')
-            remove_from_list(entrances, ['Inverted Pyramid Hole', 'Pyramid Entrance'])
+            remove_from_list(entrances, ['Inverted Pyramid Hole', 'Inverted Pyramid Entrance'])
             remove_from_list(exits, ['Pyramid', 'Pyramid Exit'])
         elif 'Pyramid Hole' in holes_to_shuffle:
             connect_entrance('Pyramid Hole', 'Pyramid', avail)
@@ -466,6 +501,8 @@ def do_holes_and_linked_drops(entrances, exits, avail, cross_world, keep_togethe
         targets = [avail.one_way_map[x] for x in holes_to_shuffle]
         if avail.swapped:
             connect_swapped(holes_to_shuffle, targets, avail)
+        elif (avail.by_owner or avail.spot_shuffled) and not cross_world:
+            connect_owned_drops(holes_to_shuffle, targets, avail)
         else:
             connect_random(holes_to_shuffle, targets, avail)
         remove_from_list(entrances, holes_to_shuffle)
@@ -490,7 +527,9 @@ def do_holes_and_linked_drops(entrances, exits, avail, cross_world, keep_togethe
                 leftover_hole_targets.append(drop_map[hole])
 
     random.shuffle(hole_entrances)
-    if not cross_world:
+    if not cross_world and (avail.by_owner or avail.spot_shuffled):
+        connect_owned_linked_pairs(hole_entrances, hole_targets, entrances, exits, avail)
+    elif not cross_world:
         if 'Sanctuary Grave' in holes_to_shuffle:
             hc = avail.world.get_entrance('Hyrule Castle Exit (South)', avail.player)
             is_hc_in_opp_world = avail.inverted
@@ -631,7 +670,11 @@ def do_links_house(entrances, exits, avail, cross_world):
         if links_house in dm_spots:
             if avail.links_on_mountain:
                 return  # connector is fine
-            multi_exit_caves = figure_out_connectors(exits)
+            multi_exit_caves = figure_out_connectors(exits, avail)
+            candidates = multi_exit_caves
+            if avail.by_owner and not cross_world:
+                home = RegionType.DarkWorld if avail.inverted else RegionType.LightWorld
+                candidates = [c for c in multi_exit_caves if cave_owner_world(c, avail) in (None, home)]
             entrance_pool = entrances if avail.coupled else avail.decoupled_entrances
             if cross_world:
                 possible_dm_exits = [e for e in entrances if e in LH_DM_Connector_List]
@@ -640,7 +683,7 @@ def do_links_house(entrances, exits, avail, cross_world):
                 world_list = LW_Entrances if not avail.inverted else DW_Entrances
                 possible_dm_exits = [e for e in entrances if e in LH_DM_Connector_List and e in world_list]
                 possible_exits = [e for e in entrance_pool if e not in dm_spots and e in world_list]
-            chosen_cave = random.choice(multi_exit_caves)
+            chosen_cave = random.choice(candidates)
             shuffle_connector_exits(chosen_cave)
             possible_dm_exits.sort()
             possible_exits.sort()
@@ -665,21 +708,24 @@ def do_links_house(entrances, exits, avail, cross_world):
             exits.update([x for item in multi_exit_caves for x in item])
 
 
-def figure_out_connectors(exits):
+def figure_out_connectors(exits, avail):
     multi_exit_caves = []
-    for item in Connector_List:
+    for item in (Cave_Connector_List if avail.by_owner else Connector_List):
         if all(x in exits for x in item):
             remove_from_list(exits, item)
             multi_exit_caves.append(list(item))
+    if avail.by_owner:
+        # what is left of each dungeon's exits is still a connector: door generation links its portals
+        for group in dungeon_connector_groups(avail):
+            present = [x for x in group if x in exits]
+            if len(present) > 1:
+                remove_from_list(exits, present)
+                multi_exit_caves.append(present)
     return multi_exit_caves
 
 
 def figure_out_true_exits(exits, avail):
-    multi_exit_caves = []
-    for item in Connector_List:
-        if all(x in exits for x in item):
-            remove_from_list(exits, item)
-            multi_exit_caves.append(list(item))
+    multi_exit_caves = figure_out_connectors(exits, avail)
     for item in avail.default_map.values():
         if item in exits:
             multi_exit_caves.append(item)
@@ -697,6 +743,12 @@ def figure_out_possible_exits(exits):
 
 
 def determine_dungeon_restrictions(avail):
+    if avail.by_owner or avail.spot_shuffled:
+        for dungeon, (dungeon_exits, drops) in owner_groups(avail).items():
+            world = owner_world(avail, dungeon)
+            if world is not None:
+                avail.same_world_restricted.update({x: world.name for x in dungeon_exits})
+        return
     check_for_hc = (avail.is_standard() or avail.world.doorShuffle[avail.player] != 'vanilla')
     for check in dungeon_restriction_checks:
         dungeon_exits, drop_regions = check
@@ -724,14 +776,175 @@ def determine_dungeon_restrictions(avail):
                 avail.same_world_restricted.update({x: restriction for x in dungeon_exits})
 
 
+def shuffles_by_owner(world, player):
+    """dungeon_entrances: free in a per-portal mode: dungeon exits group and take worlds by their portals' owners."""
+    from source.dungeon.DungeonEntrances import free_active, is_cluster_mode
+    return free_active(world, player) and not is_cluster_mode(world, player)
+
+
+def fixed_owner_worlds(world, player):
+    """Exit or Drop Portal region -> the world of the entrance it stays at, for those entrance shuffle never moves
+    or moves only among the Skull Woods forest slots."""
+    from source.dungeon.DungeonEntrances import _overworld_entrances, _treatments
+    located = _overworld_entrances(world, player)
+    return {portal_exit_map.get(name, name): world.get_entrance(located[name], player).parent_region.type
+            for name, how in _treatments(world, player, located).items() if how in ('fixed', 'forest')}
+
+
+def fixed_owner_entrances(world, player):
+    """Portal -> its vanilla overworld entrance, for portals entrance shuffle never moves."""
+    from source.dungeon.DungeonEntrances import _overworld_entrances, _treatments
+    located = _overworld_entrances(world, player)
+    return {name: located[name] for name, how in _treatments(world, player, located).items()
+            if how == 'fixed' and name in portal_exit_map}
+
+
+def owner_groups(avail):
+    """dungeon -> (exits of the portals it owns, Drop Portal regions it owns)"""
+    from source.dungeon.DungeonEntrances import ANCHORS, owned_drops, owned_portals
+    world, player = avail.world, avail.player
+    return {dungeon: ([portal_exit_map[p] for p in owned_portals(world, player, dungeon)],
+                      owned_drops(world, player, dungeon)) for dungeon in ANCHORS}
+
+
+def dungeon_connector_groups(avail):
+    return [exits for exits, drops in owner_groups(avail).values() if len(exits) > 1]
+
+
+def dungeon_restriction_groups(avail):
+    return list(owner_groups(avail).values())
+
+
+def exit_owner(avail, exit_name):
+    from source.dungeon.DungeonEntrances import portal_owner
+    portal = exit_portal_map.get(exit_name)
+    return portal_owner(avail.world, avail.player, portal) if portal else None
+
+
+def entrance_world(avail, entrance):
+    return avail.world.get_entrance(entrance, avail.player).parent_region.type
+
+
+def owner_world(avail, dungeon):
+    """The world every entrance of dungeon shares with cross_world off, from its placed exits and drops, the ones
+    entrance shuffle leaves in place, the lite promise and standard's light world castle; None while undecided."""
+    from source.dungeon.DungeonEntrances import lite_promised_world
+    world, player = avail.world, avail.player
+    found = set()
+    promise = lite_promised_world(world, player, dungeon)
+    if promise is not None:
+        found.add(promise)
+    if dungeon == 'Hyrule Castle' and avail.is_standard():
+        found.add(RegionType.LightWorld)
+    dungeon_exits, drops = owner_groups(avail)[dungeon]
+    for x in dungeon_exits:
+        region = world.get_entrance(x, player).connected_region
+        if region is not None and region.type in Overworld_Types:
+            found.add(region.type)
+        elif x in avail.fixed_world:
+            found.add(avail.fixed_world[x])
+    for drop in drops:
+        placed = {e.parent_region.type for e in world.get_region(drop, player).entrances
+                  if e.parent_region.type in Overworld_Types}
+        found |= placed or ({avail.fixed_world[drop]} if drop in avail.fixed_world else set())
+    if len(found) > 1:
+        raise Exception(f'{dungeon} has entrances in both worlds')
+    return found.pop() if found else None
+
+
+def dungeon_only_entrances(avail):
+    """By owner: entrances whose overworld region is reached only through a dungeon. A dungeon with several entrances
+    needs one elsewhere, or door generation finds none it can be entered from."""
+    if not avail.by_owner:
+        return set()
+    must_lw, must_dw, unfiltered_lw, unfiltered_dw = must_exits_helper(avail, [], [])
+    invalid = Inverted_Must_Exit_Invalid_Connections if avail.inverted else Must_Exit_Invalid_Connections
+    return set(unfiltered_lw + unfiltered_dw) | set(invalid) | {'Skull Woods Final Section',
+                                                                'Skull Woods Second Section Door (West)'}
+
+
+def needs_reachable_exit(cave, isolated, avail):
+    """By owner: whether a dungeon of several entrances has none placed off the dungeon-only regions, so this cave
+    must give it one."""
+    from source.dungeon.DungeonEntrances import owned_portals
+    dungeon = exit_owner(avail, cave[0])
+    if dungeon is None:
+        return False
+    portals = owned_portals(avail.world, avail.player, dungeon)
+    placed = {e.name for p in portals for e in avail.world.get_region(f'{p} Portal', avail.player).entrances
+              if e.parent_region.type in Overworld_Types}
+    placed |= {avail.fixed_entrance[p] for p in portals if p in avail.fixed_entrance}  # connected later, in place
+    return len(portals) > 1 and not placed - isolated
+
+
+def connect_owned_caves(caves, entrances, isolated, avail):
+    """Connects caves to entrances popped from the end. A dungeon still without a reachable entrance takes one for
+    its cave's first exit, before any other exit is placed."""
+    rest = []
+    for cave in caves:
+        if needs_reachable_exit(cave, isolated, avail):
+            entrance = next((e for e in reversed(entrances) if e not in isolated), entrances[-1])
+            entrances.remove(entrance)
+            connect_two_way(entrance, cave[0], avail)
+            rest.extend(cave[1:])
+        else:
+            rest.extend(cave)
+    for ext in rest:
+        connect_two_way(entrances.pop(), ext, avail)
+
+
+def cave_owner_world(cave, avail):
+    dungeon = exit_owner(avail, cave[0])
+    return owner_world(avail, dungeon) if dungeon else None
+
+
+def connect_owned_linked_pairs(hole_entrances, hole_targets, entrances, exits, avail):
+    """Each linked pair whose drop belongs to a dungeon takes a linked spot in its owner's world. Pairs whose owner
+    has no world yet go last and decide it."""
+    from source.dungeon.DungeonEntrances import drop_owner
+    pending = [t for t in hole_targets if t[1] in drop_portal_by_region]
+    owner = {t: drop_owner(avail.world, avail.player, t[1]) for t in pending}
+    while pending:
+        bound = {t: owner_world(avail, owner[t]) for t in pending}
+        target = next((t for t in pending if bound[t] is not None), pending[0])
+        pending.remove(target)
+        spots = Counter(entrance_world(avail, e[0]) for e in hole_entrances)
+        # an undecided owner takes a world with a spot for each of its pairs
+        needed = 1 + sum(1 for t in pending if owner[t] == owner[target])
+        spot = next((e for e in hole_entrances if bound[target] == entrance_world(avail, e[0])
+                     or bound[target] is None and spots[entrance_world(avail, e[0])] >= needed), None)
+        if spot is None:
+            raise Exception(f'No linked drop spot for {owner[target]} at {target[0]}')
+        connect_hole_via_interior(spot, target[0], hole_entrances, hole_targets, entrances, exits, avail)
+
+
+def connect_owned_drops(holes, targets, avail):
+    """Independent holes: each dungeon's drop takes a hole in its owner's world, then the rest shuffle freely."""
+    from source.dungeon.DungeonEntrances import drop_owner
+    holes, targets = list(holes), list(targets)
+    random.shuffle(holes)
+    pending = [t for t in targets if t in drop_portal_by_region]
+    while pending:
+        bound = {t: owner_world(avail, drop_owner(avail.world, avail.player, t)) for t in pending}
+        target = next((t for t in pending if bound[t] is not None), pending[0])
+        pending.remove(target)
+        hole = next((h for h in holes if bound[target] in (None, entrance_world(avail, h))), None)
+        if hole is None:
+            raise Exception(f'No hole in the {bound[target].name} for {target}')
+        connect_entrance(hole, target, avail)
+        holes.remove(hole)
+        targets.remove(target)
+    connect_random(holes, targets, avail)
+
+
 def figure_out_must_exits_same_world(entrances, exits, avail):
     lw_entrances, dw_entrances = [], []
 
     for x in entrances:
         lw_entrances.append(x) if x in LW_Entrances else dw_entrances.append(x)
 
-    multi_exit_caves = figure_out_connectors(exits)
-    if not avail.inverted and not avail.skull_handled:
+    multi_exit_caves = figure_out_connectors(exits, avail)
+    if not avail.inverted and not avail.skull_handled and not avail.by_owner:
         skull_connector = [x for x in ['Skull Woods Second Section Exit (West)', 'Skull Woods Second Section Exit (East)'] if x in exits]
         multi_exit_caves.append(skull_connector)
 
@@ -769,8 +982,8 @@ def flatten(list_to_flatten):
 
 
 def figure_out_must_exits_cross_world(entrances, exits, avail):
-    multi_exit_caves = figure_out_connectors(exits)
-    if not avail.skull_handled:
+    multi_exit_caves = figure_out_connectors(exits, avail)
+    if not avail.skull_handled and not avail.by_owner:
         skull_connector = [x for x in ['Skull Woods Second Section Exit (West)', 'Skull Woods Second Section Exit (East)'] if x in exits]
         multi_exit_caves.append(skull_connector)
         remove_from_list(exits, skull_connector)
@@ -807,6 +1020,114 @@ def do_same_world_connectors(lw_entrances, dw_entrances, caves, avail):
         avail.same_world_restricted.update(sibling_restrictions(cave, world, caves, avail))
 
 
+def must_exits_served(cave):
+    """How many must-exit entrances a cave can serve in do_mandatory_connections: all exits but the one walked out
+    of, except Spectacle Rock Cave, which only leaves through its bottom."""
+    if 'Spectacle Rock Cave Exit (Peak)' in cave:
+        return 1 if 'Spectacle Rock Cave Exit' in cave else 0
+    return len(cave) - 1
+
+
+def plan_cave_worlds(entrances, exits, avail):
+    """By owner with cross_world off: picks the world of every cave before the must-exit connections place any, so
+    that each world keeps room for its caves, connector exits for its must-exits and a reachable entrance for each
+    dungeon that needs one. A dungeon that took a spare dungeon portal is often a fixed-size cave, which a late split
+    cannot fit. The plan is recorded in same_world_restricted; without a plan the later stages decide as before."""
+    isolated = dungeon_only_entrances(avail)
+    free = {'LightWorld': [e for e in entrances if e in LW_Entrances and bonk_fairy_exception(avail, e)],
+            'DarkWorld': [e for e in entrances if e not in LW_Entrances and bonk_fairy_exception(avail, e)]}
+    pending = set(exits)
+    caves = [tuple(c) for c in figure_out_connectors(pending, avail)]
+    caves += [(x,) for x in dict.fromkeys(avail.default_map.values()) if x in pending]
+    home = 'DarkWorld' if avail.inverted else 'LightWorld'
+    placed_later = {'Old Man Cave Exit (West)': home, 'Old Man Cave Exit (East)': home}
+    if not avail.inverted:
+        placed_later.update({'Old Man House Exit (Bottom)': 'LightWorld', 'Old Man House Exit (Top)': 'LightWorld'})
+    must_lw, must_dw, unfiltered_lw, unfiltered_dw = must_exits_helper(avail, free['LightWorld'], free['DarkWorld'])
+    must = {'LightWorld': len(must_lw), 'DarkWorld': len(must_dw)}
+    room = {w: len(e) for w, e in free.items()}
+    reachable = {w: sum(1 for e in entrances_ if e not in isolated) for w, entrances_ in free.items()}
+    bound, unbound = {}, []
+    for cave in caves:
+        world = cave_restriction(cave, avail) or next((placed_later[x] for x in cave if x in placed_later), None)
+        if world:
+            bound[cave] = world
+            room[world] -= len(cave)
+        else:
+            unbound.append(cave)
+    if min(room.values()) < 0:
+        return
+    needy = {cave for cave in caves if needs_reachable_exit(cave, isolated, avail)}
+    lo, hi = sum(len(c) for c in unbound) - room['DarkWorld'], room['LightWorld']
+    for attempt in range(30):
+        random.shuffle(unbound)
+        reach = [{0}]
+        for cave in reversed(unbound):
+            reach.append(reach[-1] | {t + len(cave) for t in reach[-1]})
+        reach.reverse()
+        if not any(lo <= t <= hi for t in reach[0]):
+            return
+        plan, taken = dict(bound), 0
+        left = dict(room)
+        for k, cave in enumerate(unbound):
+            options = [w for w, add in (('LightWorld', len(cave)), ('DarkWorld', 0))
+                       if any(lo <= taken + add + t <= hi for t in reach[k + 1])]
+            plan[cave] = choose_world(options, left)
+            left[plan[cave]] -= len(cave)
+            taken += len(cave) if plan[cave] == 'LightWorld' else 0
+        spare = Counter(plan[c] for c in caves for _ in range(must_exits_served(c)))
+        need = Counter(plan[c] for c in needy)
+        if all(spare[w] >= must[w] and reachable[w] >= need[w] for w in free):
+            for cave, world in plan.items():
+                avail.same_world_restricted.update({x: world for x in cave})
+            return
+
+
+def choose_world(options, left):
+    """A world for a cave, weighted by the entrances each world has left, as if the cave took a random entrance."""
+    if len(options) == 1:
+        return options[0]
+    return random.choices(options, weights=[max(left[w], 1) for w in options])[0]
+
+
+def do_same_world_owner_connectors(lw_entrances, dw_entrances, caves, avail):
+    """By owner each dungeon's exits are one cave. Bound caves go to their world; the others take a random split of
+    the worlds that leaves room for every cave."""
+    caves = [(cave,) if isinstance(cave, str) else tuple(cave) for cave in caves]
+    free = {'LightWorld': lw_entrances, 'DarkWorld': dw_entrances}
+    room = {w: len(entrances) for w, entrances in free.items()}
+    placed, unbound = defaultdict(list), []
+    for cave in caves:
+        bound = cave_restriction(cave, avail)
+        if bound:
+            placed[bound].append(cave)
+            room[bound] -= len(cave)
+        else:
+            unbound.append(cave)
+    random.shuffle(unbound)
+    # the light world takes between lo and hi of the unbound exits; reach[k]: what caves k.. can add to it
+    lo, hi = sum(len(c) for c in unbound) - room['DarkWorld'], room['LightWorld']
+    reach = [{0}]
+    for cave in reversed(unbound):
+        reach.append(reach[-1] | {t + len(cave) for t in reach[-1]})
+    reach.reverse()
+    if min(room.values()) < 0 or not any(lo <= t <= hi for t in reach[0]):
+        raise Exception('Not enough entrances for restricted cave, algorithm needs revision (main)')
+    taken = 0
+    left = dict(room)
+    for k, cave in enumerate(unbound):
+        options = [w for w, add in (('LightWorld', len(cave)), ('DarkWorld', 0))
+                   if any(lo <= taken + add + t <= hi for t in reach[k + 1])]
+        world = choose_world(options, left)
+        left[world] -= len(cave)
+        taken += len(cave) if world == 'LightWorld' else 0
+        placed[world].append(cave)
+    isolated = dungeon_only_entrances(avail)
+    for world, entrances in free.items():
+        random.shuffle(entrances)
+        connect_owned_caves(placed[world], entrances, isolated, avail)
+
+
 def cave_restriction(cave, avail):
     return next((avail.same_world_restricted[x] for x in cave if x in avail.same_world_restricted), None)
 
@@ -815,7 +1136,8 @@ def sibling_restrictions(cave, world, waiting, avail):
     """A dungeon's exits stay in one world: placing one fixes its waiting siblings to that world."""
     waiting_exits = {x for c in waiting for x in c}
     restrictions = {}
-    for dungeon_exits, drops in dungeon_restriction_checks:
+    checks = dungeon_restriction_groups(avail) if avail.by_owner else dungeon_restriction_checks
+    for dungeon_exits, drops in checks:
         if any(x in dungeon_exits for x in cave):
             for x in dungeon_exits:
                 if x in waiting_exits and x not in avail.same_world_restricted:
@@ -854,17 +1176,21 @@ def do_same_world_possible_connectors(lw_entrances, dw_entrances, possibles, ava
 def do_cross_world_connectors(entrances, caves, avail):
     random.shuffle(entrances)
     random.shuffle(caves)
+    isolated = dungeon_only_entrances(avail)
     while caves:
-        cave_candidate = (None, 0)
+        cave_candidate = (None, (False, 0))
         for i, cave in enumerate(caves):
             if isinstance(cave, str):
                 cave = [cave]
-            if len(cave) > cave_candidate[1]:
-                cave_candidate = (i, len(cave))
+            # by owner a dungeon still needing a reachable entrance goes first, before others use them up
+            rank = (avail.by_owner and avail.coupled and needs_reachable_exit(cave[-1:], isolated, avail), len(cave))
+            if rank > cave_candidate[1]:
+                cave_candidate = (i, rank)
         cave = caves.pop(cave_candidate[0])
 
         if isinstance(cave, str):
             cave = [cave]
+        reach_first = avail.coupled and needs_reachable_exit(cave[-1:], isolated, avail)
 
         while len(cave):
             ext = cave.pop()
@@ -876,6 +1202,10 @@ def do_cross_world_connectors(entrances, caves, avail):
                 if avail.swapped and len(entrances) > 1:
                     chosen_entrance = next(e for e in entrances if avail.combine_map[e] != ext)
                     entrances.remove(chosen_entrance)
+                elif reach_first:  # by owner a dungeon's first exit leaves it reachable
+                    chosen_entrance = next((e for e in reversed(entrances) if e not in isolated), entrances[-1])
+                    entrances.remove(chosen_entrance)
+                    reach_first = False
                 else:
                     chosen_entrance = entrances.pop()
                 connect_two_way(chosen_entrance, ext, avail)
@@ -918,6 +1248,16 @@ def handle_skull_woods_drops(avail, pool, mode_cfg):
                 connect_entrance(drop, target, avail)
 
 
+def do_skull_layout(pool_def, avail, mode_cfg):
+    """The forest doors left after the skull pools keep their exits, except those followlinked leaves to the drops
+    that still shuffle with them."""
+    keep_together = mode_cfg.get('keep_drops_together', 'on') == 'on'
+    reserved = set()
+    if avail.world.skullwoods[avail.player] == 'followlinked' and keep_together:
+        reserved = {'Skull Woods First Section Door', 'Skull Woods Second Section Door (East)'}
+    do_vanilla_connect({**pool_def, 'entrances': [e for e in pool_def['entrances'] if e not in reserved]}, avail)
+
+
 def handle_skull_woods_entrances(avail, pool):
     skull_woods = avail.world.skullwoods[avail.player]
     if skull_woods in ['restricted', 'original']:
@@ -940,6 +1280,9 @@ def do_fixed_shuffle(avail, entrance_list, mode_cfg):
         rules.size = size
         if avail.world.is_atgt_swapped(avail.player) and 'Agahnims Tower' in entrances and not avail.world.shuffle_ganon[avail.player]:
             rules.fixed = True
+            if 'Ganons Tower Exit' in avail.exits:  # Ganons Tower stays at Agahnims Tower
+                targets = [t for t in targets if t != 'Agahnims Tower Exit']
+                targets.insert(entrances.index('Agahnims Tower'), 'Ganons Tower Exit')
         option = (i, entrances, targets, rules)
         options[i] = option
     choices = dict(options)
@@ -1005,7 +1348,116 @@ def sanctuary_drop_worlds(avail):
     return worlds
 
 
+# pools do_spot_shuffle replaces under dungeon_entrances: free in cluster modes
+spot_specials = {'drops', 'skull', 'fixed_shuffle'}
+spot_pools = {'skull_layout', 'single_entrance_dungeon'}
+
+
+def shuffles_by_spot(world, player):
+    """dungeon_entrances: free in a cluster mode: dungeons move between spots by their portals' owners."""
+    from source.dungeon.DungeonEntrances import free_active, is_cluster_mode
+    return free_active(world, player) and is_cluster_mode(world, player)
+
+
+def spot_entrances(avail):
+    """home dungeon -> the overworld entrances of its spot, its anchor's first. Sanctuary's graveyard is no spot."""
+    from source.dungeon.DungeonEntrances import ANCHORS, _overworld_entrances
+    from source.dungeon.DungeonGenerationCommon import dungeon_portals
+    located = _overworld_entrances(avail.world, avail.player)
+    return {d: [located[anchor]] + [located[p] for p in dungeon_portals[d] if p not in (anchor, 'Sanctuary')]
+            for d, anchor in ANCHORS.items()}
+
+
+def spot_exits(avail):
+    """dungeon -> the exits of the spot portals it owns, its anchor's first"""
+    from source.dungeon.DungeonEntrances import ANCHORS, owned_portals
+    return {d: [portal_exit_map[p] for p in [anchor] + [p for p in owned_portals(avail.world, avail.player, d)
+                                                         if p not in (anchor, 'Sanctuary')]]
+            for d, anchor in ANCHORS.items()}
+
+
+def do_spot_shuffle(avail, mode_cfg):
+    """Cluster modes with dungeon_entrances: free. Each dungeon takes a spot of its size in its owner world and fills
+    the spot's entrances with its exits; the Skull Woods spot's occupant also takes the forest holes."""
+    from source.dungeon.DungeonEntrances import hole_spot_worlds
+    world, player = avail.world, avail.player
+    spots, exits = spot_entrances(avail), spot_exits(avail)
+    owned_exits = {x for dungeon_exits in exits.values() for x in dungeon_exits}
+    # spot portals go wherever their owner's spot is, so only pieces off the spots keep a world: those entrance
+    # shuffle leaves in place, and drops whose hole spots all lie in one world
+    avail.fixed_world = {x: w for x, w in fixed_owner_worlds(world, player).items() if x not in owned_exits}
+    avail.fixed_world.update(hole_spot_worlds(world, player))
+    sizes = world.dungeon_spot_size[player]
+    if any(sizes.get(d, len(x)) != len(x) for d, x in exits.items()):
+        raise Exception(f'Owned spot entrances do not match spot sizes {sizes}')
+
+    placed = {'Skull Woods': world.spot_occupant[player]['Skull Woods']}
+    if avail.is_standard():
+        placed['Hyrule Castle'] = 'Hyrule Castle'
+    if not world.shuffle_ganon[player]:
+        placed['Ganons Tower'] = 'Ganons Tower'
+    if len(set(placed.values())) != len(placed) or any(len(spots[h]) != len(exits[d]) for h, d in placed.items()):
+        raise Exception(f'Spots {placed} do not fit their dungeons')
+    open_spots = [h for h in spots if h not in placed]
+    waiting = [d for d in spots if d not in placed.values()]
+    random.shuffle(open_spots)
+    random.shuffle(waiting)
+    need = {d: owner_world(avail, d) for d in waiting}
+    waiting.sort(key=lambda d: need[d] is None)  # dungeons bound to a world choose first
+    for dungeon in waiting:
+        home = next((h for h in open_spots if len(spots[h]) == len(exits[dungeon])
+                     and need[dungeon] in (None, entrance_world(avail, spots[h][0]))), None)
+        if home is None:
+            raise Exception(f'No spot of size {len(exits[dungeon])} left for {dungeon}')
+        open_spots.remove(home)
+        placed[home] = dungeon
+    for home, dungeon in placed.items():
+        connect_spot(spots[home], exits[dungeon], avail, home != 'Skull Woods' or world.skullwoods[player] not in
+                     ('restricted', 'original'))
+    connect_skull_holes(avail, placed['Skull Woods'])
+    avail.skull_handled = True
+    avail.spot_shuffled = True
+
+
+def connect_spot(entrances, exits, avail, keep_vanilla):
+    """The anchor's exit takes the main entrance; with keep_vanilla each other exit its vanilla entrance when the spot
+    has it; the rest go at random."""
+    if entrances[0] in avail.entrances and exits[0] in avail.exits:
+        connect_two_way(entrances[0], exits[0], avail)
+    entrances = [e for e in entrances if e in avail.entrances]
+    exits = [x for x in exits if x in avail.exits]
+    if len(entrances) != len(exits):
+        raise Exception(f'Spot entrances {entrances} do not fit exits {exits}')
+    if keep_vanilla:
+        vanilla = {x: e for e, x in avail.default_map.items()}
+        for x in list(exits):
+            if vanilla.get(x) in entrances:
+                entrances.remove(vanilla[x])
+                exits.remove(x)
+                connect_two_way(vanilla[x], x, avail)
+    connect_random(entrances, exits, avail, True)
+
+
+def connect_skull_holes(avail, occupant):
+    """The forest holes lead to the Skull Woods Drop Portals, which the spot's occupant owns; skullwoods original
+    shuffles them among the holes."""
+    from source.dungeon.DungeonEntrances import SKULL_DROPS, drop_owner
+    holes, targets = find_entrances_and_targets_drops(avail, [h for h, r in drop_map.items() if r in SKULL_DROPS])
+    strays = [t for t in targets if drop_owner(avail.world, avail.player, t) != occupant]
+    if strays:
+        raise Exception(f'{occupant} occupies the Skull Woods spot without owning {strays}')
+    if avail.world.skullwoods[avail.player] == 'original':
+        connect_random(holes, targets, avail)
+    else:
+        for hole in holes:
+            connect_entrance(hole, drop_map[hole], avail)
+
+
 def do_same_world_shuffle(avail, pool_def):
+    connect_unshuffled_ganon(avail)
+    if avail.by_owner:
+        do_same_world_owner_shuffle(avail, pool_def)
+        return
     single_exit = pool_def['entrances']
     multi_exit = pool_def['connectors']
     # complete_entrance_set = set()
@@ -1068,6 +1520,76 @@ def do_same_world_shuffle(avail, pool_def):
     connect_random(lw_entrances+dw_entrances, single_exits, avail, True)
 
 
+def do_same_world_owner_shuffle(avail, pool_def):
+    """dungeonsfull by owner: the pool exits of each dungeon form one cave, placed whole in its owner's world."""
+    lw_entrances, dw_entrances, pool_exits = [], [], []
+    for option in [pool_def['entrances']] + pool_def['connectors']:
+        option_entrances, option_exits = find_entrances_and_exits(avail, option)
+        pool_exits.extend(option_exits)
+        for x in option_entrances:
+            (dw_entrances, lw_entrances)[x in LW_Entrances].append(x)
+    by_dungeon = defaultdict(list)
+    for x in pool_exits:
+        by_dungeon[exit_owner(avail, x) or x].append(x)
+    caves = list(by_dungeon.values())
+
+    must_exit_lw, must_exit_dw, _, _ = must_exits_helper(avail, lw_entrances, dw_entrances)
+    must_exit = {'LightWorld': must_exit_lw, 'DarkWorld': must_exit_dw}
+    free = {'LightWorld': lw_entrances, 'DarkWorld': dw_entrances}
+    isolated = dungeon_only_entrances(avail)
+    determine_dungeon_restrictions(avail)
+    by_world = split_caves_by_world(caves, free, must_exit, isolated, avail)
+    for world, entrances in free.items():
+        do_mandatory_connections(avail, entrances, by_world[world], must_exit[world])
+        random.shuffle(entrances)
+        connect_owned_caves(by_world[world], entrances, isolated, avail)
+
+
+def split_caves_by_world(caves, free, must_exit, isolated, avail):
+    """world -> the caves placed whole there: bound caves in their world, the others split so that every world has
+    room for its caves, enough connector exits for its must-exit entrances, and a reachable entrance for each
+    dungeon that still needs one."""
+    room = {w: len(entrances) for w, entrances in free.items()}
+    reachable = {w: sum(1 for e in entrances if e not in isolated) for w, entrances in free.items()}
+    needy = {i for i, cave in enumerate(caves) if needs_reachable_exit(cave, isolated, avail)}
+    chosen, unbound = {}, []
+    for i, cave in enumerate(caves):
+        bound = cave_restriction(cave, avail)
+        if bound:
+            chosen[i] = bound
+            room[bound] -= len(cave)
+        else:
+            unbound.append(i)
+    random.shuffle(unbound)
+    unbound.sort(key=lambda i: -len(caves[i]))  # stable: ties keep the shuffled order
+
+    def serves_must_exits():
+        spare = {w: 0 for w in free}
+        for i, w in chosen.items():
+            spare[w] += len(caves[i]) - 1
+        need = {w: sum(1 for i in needy if chosen[i] == w) for w in free}
+        return all(spare[w] >= len(must_exit[w]) and reachable[w] >= need[w] for w in free)
+
+    def fit(k):
+        if k == len(unbound):
+            return serves_must_exits()
+        i = unbound[k]
+        first = choose_world(list(free), room)
+        for w in (first, next(x for x in free if x != first)):
+            if room[w] >= len(caves[i]):
+                room[w] -= len(caves[i])
+                chosen[i] = w
+                if fit(k + 1):
+                    return True
+                room[w] += len(caves[i])
+                del chosen[i]
+        return False
+
+    if min(room.values()) < 0 or not fit(0):
+        raise Exception('Not enough entrances for restricted cave, algorithm needs revision (dungeonsfull)')
+    return {w: [cave for i, cave in enumerate(caves) if chosen[i] == w] for w in free}
+
+
 def do_connector_shuffle(avail, pool_def):
     directional_list = pool_def['directional_inv' if avail.inverted else 'directional']
     connector_list = pool_def['connectors_inv' if avail.inverted else 'connectors']
@@ -1106,6 +1628,10 @@ def do_limited_shuffle(pool_def, avail):
 
 
 def do_limited_shuffle_exclude_drops(pool_def, avail, lw=True):
+    connect_unshuffled_ganon(avail)
+    if avail.by_owner:
+        do_limited_owner_shuffle(avail, lw)
+        return
     ignored_entrances, exits = find_entrances_and_exits(avail, pool_def['entrances'])
     reserved_drops = set(linked_drop_map.values())
     must_exit_lw, must_exit_dw, unfiltered_lw, unfiltered_dw = must_exits_helper(avail, LW_Entrances, DW_Entrances)
@@ -1130,6 +1656,58 @@ def do_limited_shuffle_exclude_drops(pool_def, avail, lw=True):
         connect_two_way(chosen_entrance, next_exit, avail)
 
 
+def connect_unshuffled_ganon(avail):
+    """With Ganon unshuffled, Ganons Tower keeps its entrance; place it before a dungeon pool can take it."""
+    if avail.world.shuffle_ganon[avail.player] or 'Ganons Tower Exit' not in avail.exits:
+        return
+    gt = 'Agahnims Tower' if avail.world.is_atgt_swapped(avail.player) else 'Ganons Tower'
+    if gt in avail.entrances:
+        connect_two_way(gt, 'Ganons Tower Exit', avail)
+
+
+def do_limited_owner_shuffle(avail, lw):
+    """lite by owner: the exits of the dungeons lite promises to this world take its entrances. Each dungeon's first
+    exit avoids the must-exit entrances, so the dungeon stays reachable; its others may serve them. Exits of linked
+    pairs wait for the hole shuffle."""
+    from source.dungeon.DungeonEntrances import _keep_drops_together, lite_promised_world
+    world, player = avail.world, avail.player
+    home = RegionType.LightWorld if lw else RegionType.DarkWorld
+    reserved_drops = set(linked_drop_map.values())
+    paired = set()
+    if _keep_drops_together(world, player, modes[world.shuffle[player]]):
+        paired = {avail.default_map[linked] for hole, linked in linked_drop_map.items()
+                  if drop_map[hole] in drop_portal_by_region and drop_map[hole] in avail.exits}
+    groups = []
+    for dungeon, (dungeon_exits, drops) in owner_groups(avail).items():
+        if lite_promised_world(world, player, dungeon) == home:
+            group = [x for x in dungeon_exits if x in avail.exits and x not in paired]
+            if group:
+                groups.append(group)
+    must_exit_lw, must_exit_dw, unfiltered_lw, unfiltered_dw = must_exits_helper(avail, LW_Entrances, DW_Entrances)
+    must_exit = set(unfiltered_lw if lw else unfiltered_dw) | dungeon_only_entrances(avail)
+    base_set = LW_Entrances if lw else DW_Entrances
+    entrance_pool = [x for x in base_set if x in avail.entrances and x not in reserved_drops]
+    random.shuffle(entrance_pool)
+    # the main shuffle serves each must-exit left here with a cave whose other exit takes a reachable entrance
+    must_list = (Inverted_LW_Must_Exit if avail.inverted else LW_Must_Exit) if lw else \
+        (Inverted_DW_Must_Exit if avail.inverted else DW_Must_Exit)
+    must_groups = [g if isinstance(g, tuple) else (g,) for g in must_list]
+    firsts = len(groups)
+    for group in groups:
+        for i, ext in enumerate(group):
+            if i == 0:
+                firsts -= 1
+                chosen_entrance = next(x for x in reversed(entrance_pool) if x not in must_exit)
+            else:
+                reachable = sum(1 for x in entrance_pool if x not in must_exit)
+                unserved = sum(1 for g in must_groups if all(x in entrance_pool for x in g))
+                keep = reachable - firsts <= unserved  # no reachable entrance to spare: serve a must-exit instead
+                chosen_entrance = next((x for x in reversed(entrance_pool) if not keep or x in must_exit),
+                                       entrance_pool[-1])
+            entrance_pool.remove(chosen_entrance)
+            connect_two_way(chosen_entrance, ext, avail)
+
+
 def do_vanilla_connect(pool_def, avail):
     if 'shopsanity' in pool_def['condition']:
         if avail.world.shopsanity[avail.player]:
@@ -1150,16 +1728,41 @@ def do_vanilla_connect(pool_def, avail):
             pool_def['entrances'].append('Bumper Cave (top)')
     for entrance in pool_def['entrances']:
         if entrance in avail.entrances:
-            target = defaults[entrance]
             if entrance in avail.default_map:
                 connect_vanilla_two_way(entrance, avail.default_map[entrance], avail)
             else:
+                target = defaults[entrance]
                 connect_simple(avail.world, entrance, target, avail.player)
                 avail.entrances.remove(entrance)
                 avail.exits.remove(target)
 
 def bonk_fairy_exception(avail, x):  # (Bonk Fairy not eligible in standard)
     return not avail.is_standard() or x != 'Bonk Fairy (Light)'
+
+def serve_with_hole_caves(avail, must_exit, cave_options, entrances, exits):
+    """With no connector left (simple places them all first), a must-exit takes the exit of a cave a hole drops into:
+    the hole is the way in, as with linked drops."""
+    if cave_options or not must_exit or not avail.coupled:
+        return
+    for entrance in list(must_exit):
+        two_way = set(avail.default_map.values())
+        options = sorted(x for x in exits if x in avail.exits and x in two_way and hole_cave(avail, x))
+        if not options:
+            return
+        chosen = random.choice(options)
+        connect_two_way(entrance, chosen, avail)
+        must_exit.remove(entrance)
+        exits.remove(chosen)
+        if entrance in entrances:
+            entrances.remove(entrance)
+
+
+def hole_cave(avail, exit_name):
+    """Whether a hole on the overworld drops into the cave this exit leaves."""
+    cave = avail.world.get_entrance(exit_name, avail.player).parent_region
+    return any(e.name in drop_map and e.parent_region.type in (RegionType.LightWorld, RegionType.DarkWorld)
+               for e in cave.entrances)
+
 
 def do_mandatory_connections(avail, entrances, cave_options, must_exit):
     if len(must_exit) == 0:
@@ -1212,19 +1815,25 @@ def do_mandatory_connections(avail, entrances, cave_options, must_exit):
                     break
         return swap_entrance, swap_exit
 
+    isolated = dungeon_only_entrances(avail)  # by owner a dungeon cave's other exits must leave it reachable
     used_caves = []
     required_entrances = 0  # Number of entrances reserved for used_caves
     while must_exit:
         exit = must_exit.pop()
         # find multi exit cave
         candidates = []
+        # by owner worlds are planned to fit exactly: the cave needs its exits' entrances besides the pending must-exits
+        room = (len(entrances) - len(must_exit) - required_entrances + 1 if avail.by_owner
+                else len(entrances) - required_entrances)
         for candidate in cave_options:
             if not isinstance(candidate, str) and len(candidate) > 1 and (candidate in used_caves
-                                                                          or len(candidate) < len(entrances) - required_entrances):
+                                                                          or len(candidate) < room):
                 if len(candidate) == 2 and 'Spectacle Rock Cave Exit (Peak)' in candidate:
                     continue  # peak and top only drop into the cave, neither walks out the other
                 if not avail.swapped or (avail.combine_map[exit] not in candidate and not any(e for e in must_exit if avail.combine_map[e] in candidate)): #maybe someday allow these, but we need to disallow mutual locks in Swapped
                     candidates.append(candidate)
+        if avail.by_owner:  # a dungeon bound to this world serves its must-exits before free caves use its room
+            candidates = [c for c in candidates if cave_restriction(c, avail)] or candidates
         cave = random.choice(candidates)
 
         if avail.swapped and len(candidates) > 1 and not avail.inverted:
@@ -1252,6 +1861,7 @@ def do_mandatory_connections(avail, entrances, cave_options, must_exit):
         if len(cave) == 2:
             entrance = next(e for e in entrances[::-1] if e not in invalid_connections[exit]
                             and e not in invalid_cave_connections[tuple(cave)] and e not in must_exit
+                            and (e not in isolated or not exit_owner(avail, rnd_cave[0]))
                             and (not avail.swapped or rnd_cave[0] != avail.combine_map[e])
                             and bonk_fairy_exception(avail, e))
             entrances.remove(entrance)
@@ -1299,13 +1909,16 @@ def do_mandatory_connections(avail, entrances, cave_options, must_exit):
         cave_options.remove(cave)
     for cave in used_caves:
         if cave in cave_options:  # check if we placed multiple entrances from this 3 or 4 exit
+            reached = False
             for cave_exit in cave:
                 if avail.swapped and cave_exit not in avail.exits:
                     continue
                 else:
                     entrance = next(e for e in entrances[::-1] if e not in invalid_cave_connections[tuple(cave)]
+                                    and (reached or e not in isolated or not exit_owner(avail, cave_exit))
                                     and (not avail.swapped or cave_exit != avail.combine_map[e]) and bonk_fairy_exception(avail, e))
                     invalid_cave_connections[tuple(cave)] = set()
+                    reached = True
                     entrances.remove(entrance)
                     connect_two_way(entrance, cave_exit, avail)
                     if avail.swapped and avail.combine_map[entrance] != cave_exit:
@@ -2121,6 +2734,39 @@ entrance_map = {
 }
 
 
+# dungeon portal -> the exit leaving its lobby; the exit follows the portal's owner under dungeon_entrances: free
+portal_exit_map = {
+    'Sanctuary': 'Sanctuary Exit',
+    'Hyrule Castle West': 'Hyrule Castle Exit (West)',
+    'Hyrule Castle South': 'Hyrule Castle Exit (South)',
+    'Hyrule Castle East': 'Hyrule Castle Exit (East)',
+    'Eastern': 'Eastern Palace Exit',
+    'Desert West': 'Desert Palace Exit (West)',
+    'Desert South': 'Desert Palace Exit (South)',
+    'Desert East': 'Desert Palace Exit (East)',
+    'Desert Back': 'Desert Palace Exit (North)',
+    'Turtle Rock Lazy Eyes': 'Turtle Rock Ledge Exit (West)',
+    'Turtle Rock Eye Bridge': 'Turtle Rock Isolated Ledge Exit',
+    'Turtle Rock Chest': 'Turtle Rock Ledge Exit (East)',
+    'Agahnims Tower': 'Agahnims Tower Exit',
+    'Swamp': 'Swamp Palace Exit',
+    'Palace of Darkness': 'Palace of Darkness Exit',
+    'Mire': 'Misery Mire Exit',
+    'Skull 2 West': 'Skull Woods Second Section Exit (West)',
+    'Skull 2 East': 'Skull Woods Second Section Exit (East)',
+    'Skull 1': 'Skull Woods First Section Exit',
+    'Skull 3': 'Skull Woods Final Section Exit',
+    'Ice': 'Ice Palace Exit',
+    'Hera': 'Tower of Hera Exit',
+    'Thieves Town': 'Thieves Town Exit',
+    'Turtle Rock Main': 'Turtle Rock Exit (Front)',
+    'Ganons Tower': 'Ganons Tower Exit',
+}
+
+
+exit_portal_map = {ext: portal for portal, ext in portal_exit_map.items()}
+
+
 single_entrance_map = {
     'Mimic Cave': 'Mimic Cave', 'Dark Death Mountain Fairy': 'Dark Death Mountain Healer Fairy',
     'Dark Death Mountain Shop': 'Dark Death Mountain Shop', 'Spike Cave': 'Spike Cave',
@@ -2277,24 +2923,26 @@ Inverted_Dark_Sanctuary_Doors = [
     'Dark Lumberjack Shop', 'Red Shield Shop', 'Bumper Cave (Bottom)', 'Bumper Cave (Top)', 'Thieves Town'
 ]
 
-Connector_List = [['Elder House Exit (East)', 'Elder House Exit (West)'],
-                  ['Two Brothers House Exit (East)', 'Two Brothers House Exit (West)'],
-                  ['Death Mountain Return Cave Exit (West)', 'Death Mountain Return Cave Exit (East)'],
-                  ['Fairy Ascension Cave Exit (Bottom)', 'Fairy Ascension Cave Exit (Top)'],
-                  ['Bumper Cave Exit (Top)', 'Bumper Cave Exit (Bottom)'],
-                  ['Hookshot Cave Back Exit', 'Hookshot Cave Front Exit'],
-                  ['Superbunny Cave Exit (Bottom)', 'Superbunny Cave Exit (Top)'],
-                  ['Spiral Cave Exit (Top)', 'Spiral Cave Exit'],
-                  ['Old Man House Exit (Bottom)', 'Old Man House Exit (Top)'],
-                  ['Spectacle Rock Cave Exit (Peak)', 'Spectacle Rock Cave Exit (Top)',
-                   'Spectacle Rock Cave Exit'],
-                  ['Paradox Cave Exit (Top)', 'Paradox Cave Exit (Middle)', 'Paradox Cave Exit (Bottom)'],
-                  ['Hyrule Castle Exit (South)', 'Hyrule Castle Exit (West)',
-                   'Hyrule Castle Exit (East)'],
-                  ['Desert Palace Exit (South)', 'Desert Palace Exit (East)',
-                   'Desert Palace Exit (West)'],
-                  ['Turtle Rock Exit (Front)', 'Turtle Rock Isolated Ledge Exit',
-                   'Turtle Rock Ledge Exit (West)', 'Turtle Rock Ledge Exit (East)']]
+Cave_Connector_List = [['Elder House Exit (East)', 'Elder House Exit (West)'],
+                       ['Two Brothers House Exit (East)', 'Two Brothers House Exit (West)'],
+                       ['Death Mountain Return Cave Exit (West)', 'Death Mountain Return Cave Exit (East)'],
+                       ['Fairy Ascension Cave Exit (Bottom)', 'Fairy Ascension Cave Exit (Top)'],
+                       ['Bumper Cave Exit (Top)', 'Bumper Cave Exit (Bottom)'],
+                       ['Hookshot Cave Back Exit', 'Hookshot Cave Front Exit'],
+                       ['Superbunny Cave Exit (Bottom)', 'Superbunny Cave Exit (Top)'],
+                       ['Spiral Cave Exit (Top)', 'Spiral Cave Exit'],
+                       ['Old Man House Exit (Bottom)', 'Old Man House Exit (Top)'],
+                       ['Spectacle Rock Cave Exit (Peak)', 'Spectacle Rock Cave Exit (Top)',
+                        'Spectacle Rock Cave Exit'],
+                       ['Paradox Cave Exit (Top)', 'Paradox Cave Exit (Middle)', 'Paradox Cave Exit (Bottom)']]
+
+# vanilla dungeon connectors; by owner, dungeon_connector_groups replaces them
+Connector_List = Cave_Connector_List + [['Hyrule Castle Exit (South)', 'Hyrule Castle Exit (West)',
+                                         'Hyrule Castle Exit (East)'],
+                                        ['Desert Palace Exit (South)', 'Desert Palace Exit (East)',
+                                         'Desert Palace Exit (West)'],
+                                        ['Turtle Rock Exit (Front)', 'Turtle Rock Isolated Ledge Exit',
+                                         'Turtle Rock Ledge Exit (West)', 'Turtle Rock Ledge Exit (East)']]
 
 Connector_Exit_Set = {
     'Elder House Exit (East)', 'Elder House Exit (West)', 'Two Brothers House Exit (East)',

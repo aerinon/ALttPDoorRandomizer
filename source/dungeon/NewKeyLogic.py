@@ -6,8 +6,8 @@ from typing import Optional, Deque, Tuple
 from BaseClasses import DoorType, Door, CrystalBarrier, RegionType
 from DungeonGenerator import ExplorationState, blind_boss_unavail
 from KeyDoorShuffle import KeyCounter
-from KeyDoorShuffle import find_big_chest_locations, dungeon_table, open_a_door, important_location
-from KeyDoorShuffle import find_outside_connection, prize_relevance, expand_key_state, create_key_counters
+from KeyDoorShuffle import find_big_chest_locations, open_a_door, important_location
+from KeyDoorShuffle import expand_key_state, create_key_counters, initial_key_state
 from source.dungeon.DropPortals import is_drop_portal
 from source.dungeon.KeyPlacement import create_exhaustive_placement_rules
 from Regions import dungeon_events
@@ -19,13 +19,11 @@ self_lock_ignored_events = {'Ice Block Drop'}
 
 
 def _make_subset_key_layout(key_layout, filtered_start_regions):
-    """Proxy for key_layout with filtered start_regions; mutable fields are fresh scratch objects. A prize lobby in it
-    counts as open: these layouts answer for futures in which the player can enter every lobby listed."""
+    """Proxy for key_layout with filtered start_regions; mutable fields are fresh scratch objects. These layouts
+    answer for futures in which the player can enter every lobby listed."""
     proxy = types.SimpleNamespace()
     proxy.start_regions = filtered_start_regions
-    proxy.open_prize_lobbies = True
     proxy.found_doors = set()       # scratch
-    proxy.prize_relevant = None     # scratch
     proxy.event_starts = key_layout.event_starts
     proxy.flat_prop = key_layout.flat_prop
     proxy.sector = key_layout.sector
@@ -66,17 +64,17 @@ class NewKeyLogic(object):
         # Calculated or cached data
         self.relevant_regions = []
         self.relevant_locations = []
-        self.layout_regions = []  # every region in any key-door state, prize lobby open or not
-        self.layout_locations = []  # every location in any key-door state, prize lobby open or not
+        self.layout_regions = []  # every region in any key-door state
+        self.layout_locations = []  # every location in any key-door state
         self.can_reach_cache = {}
         self.crystal_cache = {}  # cache key -> {region: crystal bits every terminal sphere reached it in}
         self.crystal_switch_reachable = {}
 
         # Portal accessibility data
         self.start_regions = []       # [(start_region, gateway_region), ...] — lobby + first OW-connected dungeon region
-        self.prize_lobbies = frozenset()  # start regions entered only once this dungeon's prize is obtained
         self.portal_subset_cache = {} # {frozenset(start_regions): NewKeyLogic} — lazily built logics per lobby set
         self.futures_cache = {}
+        self.lobby_cover = None      # lobby -> lobbies its keyless exploration enters in the start crystal state
         self._key_layout = None       # stored for lazy subset rebuild
         self._world = None
         self._player = None
@@ -110,9 +108,33 @@ class NewKeyLogic(object):
         accessible = frozenset(sr for sr, gw in self.start_regions if gw in rrp)
         return accessible
 
+    def _lobby_cover(self):
+        if self.lobby_cover is None:
+            lobbies = [sr for sr, _ in self.start_regions]
+            self.lobby_cover = {}
+            for lobby in lobbies:
+                state, _ = initial_key_state(_make_subset_key_layout(self._key_layout, [lobby]), self._world,
+                                             self._player)
+                self.lobby_cover[lobby] = frozenset(sr for sr in lobbies if sr in state.visited_orange)
+        return self.lobby_cover
+
+    def _class_of(self, lobby):
+        """Lobbies that enter each other without keys start the same exploration; one stands for them all."""
+        cover = self._lobby_cover()
+        return min((other for other in cover[lobby] if lobby in cover[other]), key=lambda r: r.name)
+
+    def _canonical_lobbies(self, lobbies):
+        """The fewest lobbies starting the same exploration: a lobby another one enters without keys adds nothing."""
+        cover = self._lobby_cover()
+        reps = {self._class_of(lobby) for lobby in lobbies}
+        return frozenset(r for r in reps if not any(r in cover[other] for other in reps if other is not r))
+
     def _lobby_logic(self, lobbies):
-        """The logic for a future in which exactly these lobbies can be entered; a prize lobby among them is open."""
-        if lobbies is None or (lobbies == frozenset(sr for sr, _ in self.start_regions) and not self.prize_lobbies):
+        """The logic for a future in which exactly these lobbies can be entered."""
+        if lobbies is None:
+            return self
+        lobbies = self._canonical_lobbies(lobbies)
+        if lobbies == self._canonical_lobbies(sr for sr, _ in self.start_regions):
             return self
         if lobbies in self.portal_subset_cache:
             return self.portal_subset_cache[lobbies]
@@ -145,10 +167,13 @@ class NewKeyLogic(object):
         entered, so with none accessible yet the futures are all non-empty lobby sets."""
         if accessible is None:
             return [None]  # a single lobby: nothing to choose
-        rest = sorted(frozenset(sr for sr, _ in self.start_regions) - accessible, key=lambda r: r.name)
-        futures = [accessible | frozenset(extra) for k in range(len(rest) + 1)
-                   for extra in itertools.combinations(rest, k)]
-        return [lobbies for lobbies in futures if lobbies]
+        # futures differ only in the lobbies that start a different exploration, so enumerate those
+        cover = self._lobby_cover()
+        entered = frozenset(r for lobby in accessible for r in cover[lobby])
+        rest = sorted({self._class_of(sr) for sr, _ in self.start_regions if sr not in entered}, key=lambda r: r.name)
+        futures = {self._canonical_lobbies(accessible | frozenset(extra)) for k in range(len(rest) + 1)
+                   for extra in itertools.combinations(rest, k)}
+        return sorted((lobbies for lobbies in futures if lobbies), key=lambda f: sorted(r.name for r in f))
 
     @staticmethod
     def _key_futures(cache_key, small_locations, big_location, state, dungeon_logic, player):
@@ -555,7 +580,6 @@ def analyze_dungeon(key_layout, world, player):
             else:
                 key_logic.sm_doors[door] = None
 
-    key_logic.prize_location = dungeon_table[key_layout.sector.name].prize
     start_state = determine_big_key_logic(key_layout, world, player)
     # universal keys come from shops, except during the standard escape, which uses Hyrule Castle's own key drops
     if world.keyshuffle[player] == 'universal' and (world.mode[player] != 'standard'
@@ -594,15 +618,8 @@ def determine_big_key_logic(key_layout, world, player):
             if location.forced_big_key():
                 state.big_key_special = True
     for region in key_layout.start_regions:
-        dungeon_entrance, portal_door = find_outside_connection(region)
-        prize_relevant_flag = prize_relevance(key_layout, dungeon_entrance, world.is_atgt_swapped(player))
-        if prize_relevant_flag:
-            state.append_door_to_list(portal_door, state.prize_doors)
-            state.prize_door_set[portal_door] = dungeon_entrance
-            key_layout.prize_relevant = prize_relevant_flag
-        else:
-            state.visit_region(region, key_checks=True)
-            state.add_all_doors_check_keys(region, flat_proposal, world, player)
+        state.visit_region(region, key_checks=True)
+        state.add_all_doors_check_keys(region, flat_proposal, world, player)
     expand_key_state(state, flat_proposal, world, player)
     start_state = state.copy()
 
@@ -721,9 +738,6 @@ def determine_small_key_logic_exhaustive(key_layout, world, player):
 
     # Store data needed for lazy portal-subset rebuilds
     new_logic.start_regions = [(sr, _find_gateway_region(sr)) for sr in key_layout.start_regions]
-    atgt_swapped = world.is_atgt_swapped(player)
-    new_logic.prize_lobbies = frozenset(sr for sr in key_layout.start_regions
-                                        if prize_relevance(key_layout, find_outside_connection(sr)[0], atgt_swapped))
     new_logic._key_layout = key_layout
     new_logic._world = world
     new_logic._player = player
@@ -787,11 +801,9 @@ def _build_spheres_for_counters(new_logic, counters, key_layout, world, player):
                     child_open_set = open_door_set.union({child_door, child_door.dest})
                 else:
                     child_open_set = open_door_set.union({child_door})
-                small_code = sphere_id(key_counter.big_key_opened, child_open_set, key_layout.flat_prop,
-                                       key_layout.prize_relevant, key_counter.prize_doors_opened)
+                small_code = sphere_id(key_counter.big_key_opened, child_open_set, key_layout.flat_prop)
                 if small_code in counters:
                     queue.append((small_code, counters[small_code], sphere))
-            # prize doors? - ignore for now I guess
 
     new_logic.relevant_regions = list(complete_region_set)
     new_logic.relevant_locations = list(complete_location_set)
@@ -841,12 +853,10 @@ def detect_self_locks(sphere, parent_sphere, key_layout):
     return self_locking_doors
 
 
-def sphere_id(bk_flag, open_door_set, flat_proposal, use_prize=False, prize_flag=False):
+def sphere_id(bk_flag, open_door_set, flat_proposal):
     s_id = '1' if bk_flag else '0'
     for d in flat_proposal:
         s_id += '1' if d in open_door_set else '0'
-    if use_prize:
-        s_id += '1' if prize_flag else '0'
     return s_id
 
 

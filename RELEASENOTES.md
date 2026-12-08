@@ -2,6 +2,9 @@
 
 ## 2.0.2
 
+* Dungeon Entrances: new `free` setting. Entrance shuffle also decides which dungeon each entrance and drop leads into, so any dungeon can have any number of entrances. Needs entrance shuffle and door shuffle that mixes dungeons; the Skull Woods setting decides how the forest is split. See [Dungeon Entrances](README.md#dungeon-entrances)
+* Dungeon Entrances: in standard, Hyrule Castle owns at most 2 entrances besides its south entrance and Sanctuary
+* Dungeon Entrances: `free` seeds fail generation slightly more often
 * Generation: key door layouts that can't be satisfied are rejected quickly instead of stalling generation
 * Standard: fewer failures when door shuffle puts a room that needs an item on the way to Zelda
 * Key logic: hybrid glitches run partial key logic (experimental doesn't account for hybrid glitch entries); with vanilla doors, partial and dangerous are no longer switched to experimental

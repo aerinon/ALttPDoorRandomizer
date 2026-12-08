@@ -55,7 +55,7 @@ class TestWitnessChecker(unittest.TestCase):
         cmap = solution.state.connection_map
         portal = next(d for d in cmap if d.traversal_only)  # Eastern's only portal: the stitcher's primary
         cmap[portal] = self.sectors[0].regions[0].world.get_door('GT DMs Room SW', 1)  # a dead end
-        self.assertIn('no portal that may be primary has a door that is not a dead end', check_witness(solution))
+        self.assertIn('no portal that may be primary has a door the primary may take', check_witness(solution))
 
     def test_shared_terminal_and_leftover_are_reported(self):
         # two different groups landing on one terminal leaves another terminal without a group

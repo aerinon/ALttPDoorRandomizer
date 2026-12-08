@@ -9,6 +9,8 @@ from source.dungeon.DungeonStitcherV2 import find_portal_candidates
 from test.dungeon.transitivity_harness import capture_sectors
 
 ROLES = ['primary', 'dead_end_able', 'destination']
+# no boss yet, so the Blind escort rule (which only narrows Transitivity) stays out of the comparison
+NO_BOSS = SimpleNamespace(get_dungeon=lambda name, player: SimpleNamespace(boss=None))
 
 
 class Placeholder:
@@ -26,7 +28,7 @@ def stitcher_accepts(door, role, split, bk, std, hc, vanilla_traps):
         kept = find_portal_candidates([door, anything], vanilla_traps, standard=hc_flag, rupee_bow=rupee_bow, bk_shuffle=bk_shuffle)
     elif role == 'dead_end_able':
         kept = find_portal_candidates([door, anything], vanilla_traps, False, True, standard=hc_flag, rupee_bow=rupee_bow,
-                                      bk_shuffle=bk_shuffle)
+                                      bk_shuffle=True)
     else:
         kept = find_portal_candidates([door, anything], vanilla_traps, True, True, standard=std, rupee_bow=rupee_bow,
                                       bk_shuffle=True)
@@ -34,8 +36,9 @@ def stitcher_accepts(door, role, split, bk, std, hc, vanilla_traps):
 
 
 def transitivity_accepts(door, role, split, bk, std, hc, vanilla_traps):
-    """Whether Transitivity lets door serve a portal of this role: valid_portal, plus, for the primary portal, the
-    rule that it takes no dead end (primary_portal_possible)."""
+    """Whether Transitivity lets door serve a portal of this role: valid_portal, plus, for the primary portal,
+    primary_portal_possible (a primary_lobby door). valid_portal has no notion of search order: every search step
+    applies the same rule, so checking one call covers them all."""
     placeholder = Placeholder()
     portal = SimpleNamespace(door=placeholder, destination=role == 'destination',
                              dependent=SimpleNamespace() if role == 'dead_end_able' else None)
@@ -43,7 +46,7 @@ def transitivity_accepts(door, role, split, bk, std, hc, vanilla_traps):
     other = SimpleNamespace(portals=[SimpleNamespace(door=None, destination=False, dependent=None)])
     c_info = SimpleNamespace(builder=SimpleNamespace(name='Hyrule Castle' if hc else 'Some Dungeon', split_flag=split),
                              flags=SimpleNamespace(vanilla_traps=vanilla_traps, bk_shuffle_flag=bk, std_flag=std,
-                                                   rupee_bow_flag=std and hc),
+                                                   rupee_bow_flag=std and hc, world=NO_BOSS, player=1),
                              door_sector_map={placeholder: sector}, sector_list=[sector, other])
     c_info.primary_portal_doors = [placeholder] if role == 'primary' else []
     c_info.primary_portal_required = role == 'primary'

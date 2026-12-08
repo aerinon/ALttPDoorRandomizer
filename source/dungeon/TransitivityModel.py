@@ -203,12 +203,12 @@ def export_paths(c_info, ids):
 
 
 def export_primary(c_info, ids):
-    """The primary portal takes a door that is not a dead end."""
+    """The primary portal takes a primary_lobby door."""
     if not c_info.primary_portal_required:
         return []
     facts = ['primary_required.']
     facts += [f'primary_door({ids[p]}).' for p in c_info.primary_portal_doors if p in ids]
-    facts += [f'deadend({i}).' for d, i in ids.items() if d.deadEnd]
+    facts += [f'off_primary_lobby({i}).' for d, i in ids.items() if not _engine().primary_lobby(d, c_info)]
     return facts
 
 
@@ -365,8 +365,8 @@ tr_ok :- reached(throne,G), cellblock_region(G).
 blind_ok :- reached(blind,G), blind_target(G).
 :- blind, not blind_ok.
 
-% primary portal: some primary-capable portal door takes a door that is not a dead end
-primary_ok :- primary_door(P), pair(P,X), not deadend(X).
+% primary portal: some primary-capable portal door takes a door the primary may take
+primary_ok :- primary_door(P), pair(P,X), not off_primary_lobby(X).
 :- primary_required, not primary_ok.
 
 % big key: walking from the entrances (in orange, 2) without crossing a big key door, carrying the crystal color

@@ -9,10 +9,11 @@ from BaseClasses import Direction, CrystalBarrier, DoorType, Door, Hook, Entranc
 from Regions import create_dungeon_region
 from Utils import clear_file
 from source.dungeon.DungeonGenerationCommon import DungeonBuilder, GenerationException, TransitivityUndecided
-from source.dungeon.DungeonGenerationCommon import define_sector_features, dungeon_portals
+from source.dungeon.DungeonGenerationCommon import define_sector_features
 from source.dungeon.DungeonGenerationCommon import GlobalPolarity, find_sector, assign_sector_helper, hanger_from_door, hook_from_door, sum_polarity, sanctuary_needs_light_world
 from source.dungeon.DungeonGenSectorDesc import create_sector_descriptors
-from source.dungeon.DropPortals import drop_portals, drop_parent_region, portal_overworld_side, sector_drop_portals
+from source.dungeon.DropPortals import drop_portal_by_landing, drop_portals, drop_parent_region, portal_overworld_side, sector_drop_portals
+from source.dungeon.DungeonEntrances import drop_owner, owned_portals, splits_front_back
 from source.dungeon.DungeonGenTransitivity import do_transitivity_check as do_transitivity_check_new
 
 # ------------------------------ #
@@ -38,7 +39,7 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
 
     # vanilla assignment
     for key in dungeon_pool:
-        portal_list = dungeon_portals[key]
+        portal_list = owned_portals(world, player, key)
         for portal in portal_list:
             region_name = portal + ' Portal'
             portal_sector = next((p for p in portal_pool if region_name in p.region_set()), None)
@@ -55,7 +56,8 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
                 p = world.get_portal(portal, player)
                 if p.assigned:
                     door.dest = p.door
-            portal_assignments[key].append(portal_sector)
+            if portal_sector not in portal_assignments[key]:  # portals sharing a sector count once
+                portal_assignments[key].append(portal_sector)
 
     # a pinned layout already joins the throne room to the sewers, so standard's split has nothing to do
     if 'Hyrule Castle' in dungeon_pool and world.mode[player] == 'standard' and not pinned:
@@ -74,7 +76,8 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
     create_sector_descriptors(sector_pool + portal_pool, world, player)
 
     dungeon_map = {}
-    if 'Skull Woods' in dungeon_pool and len(portal_assignments['Skull Woods']) > 1:
+    if ('Skull Woods' in dungeon_pool and len(portal_assignments['Skull Woods']) > 1
+            and splits_front_back(world, player, 'Skull Woods')):
         dungeon_pool.append('Skull Woods Back')
         dungeon_pool.append('Skull Woods Front')
         dungeon_pool.remove('Skull Woods')
@@ -95,7 +98,8 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
         for portal in assignments:
             portal_assignments['Skull Woods Front'].append(portal)
     # a strict split will prevent this from being a cross-world connector inadvertently
-    if 'Desert Palace' in dungeon_pool and len(portal_assignments['Desert Palace']) > 1:
+    if ('Desert Palace' in dungeon_pool and len(portal_assignments['Desert Palace']) > 1
+            and splits_front_back(world, player, 'Desert Palace')):
         dungeon_pool.append('Desert Palace Back')
         dungeon_pool.append('Desert Palace Front')
         dungeon_pool.remove('Desert Palace')
@@ -124,10 +128,14 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
         main_portal = find_sector('Hyrule Castle South Portal', assignments)
         portal_assignments['Hyrule Castle Dungeon'].append(main_portal)
         assignments.remove(main_portal)
-        # the other two should go together
+        # the other portals go together, with any holes the castle acquired: an acquired hole may open only from
+        # the overworld side of an acquired portal, or hold rooms reached only through it
         paired = random.choice(['Hyrule Castle Dungeon', 'Hyrule Castle Sewers'])
         for portal in assignments:
             portal_assignments[paired].append(portal)
+        hc_acquired_half = paired
+    else:
+        hc_acquired_half = None
 
     all_sectors = sector_pool + portal_pool
     info = DungeonGenInfo(gen_log, all_sectors, flags, dungeon_map)
@@ -148,30 +156,40 @@ def main_dungeon_builders(pool, sector_pool, portal_pool, gen_log, world, player
         elif key == 'Thieves Town' and world.get_dungeon("Thieves Town", player).boss.enemizer_name == 'Blind':
             propose_sector(current_dungeon, find_sector("Thieves Blind's Cell", sector_pool), info, True)
 
-    def lock_down_default_sectors(definition, narrow=None):
-        for key, builder_list in definition.items():
-            sector = find_sector(key, info.sector_pool)
-            if sector:
-                candidate_builders = [d for d in dungeon_map if d in builder_list]
-                if narrow:
-                    candidate_builders = builder_list = narrow(sector, candidate_builders)
-                if len(candidate_builders) == 1:
-                    chosen_builder = next(iter(candidate_builders))
-                else:
-                    chosen_builder = random.choice(candidate_builders)
-                propose_sector(dungeon_map[chosen_builder], sector, info, False, restrict_list=list(builder_list))
+    def lock_down_sector(key, builder_list, narrow=None):
+        sector = find_sector(key, info.sector_pool)
+        if sector:
+            candidate_builders = [d for d in dungeon_map if d in builder_list]
+            if narrow:
+                candidate_builders = builder_list = narrow(sector, candidate_builders)
+            if len(candidate_builders) == 1:
+                chosen_builder = next(iter(candidate_builders))
+            else:
+                chosen_builder = random.choice(candidate_builders)
+            propose_sector(dungeon_map[chosen_builder], sector, info, False, restrict_list=list(builder_list))
 
     # this handles boss sectors
-    lock_down_default_sectors(dungeon_boss_regions)
+    for key, builder_list in dungeon_boss_regions.items():
+        lock_down_sector(key, builder_list)
 
-    # drop lobbies: locked, a hole's landing stays in its vanilla dungeon; unlocked, its Drop Portal stays with its owner
+    # drop lobbies: locked, a hole's landing joins its Drop Portal's sector, so both go to the drop's owner;
+    # unlocked, the Drop Portal alone stays with its owner
+    def acquired_drop_builders(drop):
+        if hc_acquired_half and drop.owner != 'Hyrule Castle' and drop_owner(world, player, drop.region) == 'Hyrule Castle':
+            return [hc_acquired_half]
+        return drop_portal_builders(drop, dungeon_map, world, player)
+
     if drop_lobbies_locked(info.flags):
-        lock_down_default_sectors(default_lobby_drops, lambda sector, builders: landing_builders(sector, builders, info))
+        for key, builder_list in default_lobby_drops.items():
+            drop = drop_portal_by_landing[key]
+            if drop_owner(world, player, drop.region) != drop.owner:
+                builder_list = acquired_drop_builders(drop)
+            lock_down_sector(key, builder_list, lambda sector, builders: landing_builders(sector, builders, info))
     else:
         for drop in drop_portals:
             sector = find_sector(drop.region, info.sector_pool)
             if sector:
-                builders = drop_portal_builders(drop, dungeon_map)
+                builders = acquired_drop_builders(drop)
                 propose_sector(dungeon_map[random.choice(builders)], sector, info, False, restrict_list=builders)
 
     if world.mode[player] == 'standard':
@@ -744,41 +762,30 @@ def check_combination_balance(sectors, info):
 
 
 def find_branching_solution(target, candidates, balance_map, info):
-    provider, best_choices, best_charge = None, [], None
-    current_t_charge = balance_map[target].charge(False)
+    """The cheapest single move (by combined charge) between target and a provider that lowers target's branch
+    deficit: a branching sector in or a dead end out, without leaving the provider short of branches."""
     curr_branch_score = balance_map[target].branch_score()
-    while len(best_choices) == 0:
-        if len(candidates) == 0:
-            raise GenerationException(f'No branching solution found during find_branching_solution step for "{target}"')
+    while len(candidates) > 0:
         provider, balance_info = candidates.pop()
-        charge_to_beat = current_t_charge + balance_map[provider].charge(False)
-        for sector in info.proposal[provider]:
-            if not valid_for_move(sector, target, info):
-                continue
-            charge, p_bal, t_bal = calc_combo_charge_for_move(sector, provider, target, info)
-            if charge >= charge_to_beat and (t_bal.branch_score() >= curr_branch_score or p_bal.need_branches()):
+        moves = [(sector, False) for sector in info.proposal[provider] if valid_for_move(sector, target, info)]
+        moves += [(sector, True) for sector in info.proposal[target] if valid_for_move(sector, provider, info)]
+        best_choices, best_charge = [], None
+        for sector, swap in moves:
+            if swap:
+                charge, t_bal, p_bal = calc_combo_charge_for_move(sector, target, provider, info)
+            else:
+                charge, p_bal, t_bal = calc_combo_charge_for_move(sector, provider, target, info)
+            if t_bal.branch_score() >= curr_branch_score or p_bal.need_branches():
                 continue
             if len(best_choices) == 0 or charge < best_charge:
-                best_choices.clear()
-                best_choices.append((sector, False))
+                best_choices = [(sector, swap)]
                 best_charge = charge
             elif charge == best_charge:
-                best_choices.append((sector, False))
-        if len(best_choices) == 0:
-            for sector in info.proposal[target]:
-                if not valid_for_move(sector, provider, info):
-                    continue
-                charge, t_bal, p_bal = calc_combo_charge_for_move(sector, target, provider, info)
-                if charge >= charge_to_beat and (p_bal.need_branches() or t_bal.branch_score() >= curr_branch_score):
-                    continue
-                if len(best_choices) == 0 or charge < best_charge:
-                    best_choices.clear()
-                    best_choices.append((sector, True))
-                    best_charge = charge
-                elif charge == best_charge:
-                    best_choices.append((sector, True))
-    best, swap = random.choice(best_choices)
-    return provider, best, swap
+                best_choices.append((sector, swap))
+        if best_choices:
+            best, swap = random.choice(best_choices)
+            return provider, best, swap
+    raise GenerationException(f'No branching solution found during find_branching_solution step for "{target}"')
 
 
 def calc_combo_charge_for_move(sector, provider, target, info):
@@ -970,12 +977,15 @@ def self_opening(portal_sectors):
     return [s for s in portal_sectors if all(opens_onto([s], a) for a in hole_only_areas(s))]
 
 
-def drop_portal_builders(drop, dungeon_map):
-    """Skull Woods' Drop Portals go with its front half when it splits (that half holds the destination portal opening
-    Skull Back's forest); the Sewers Drop Portal may sit in either Hyrule Castle builder."""
-    if drop.owner == 'Skull Woods':
+def drop_portal_builders(drop, dungeon_map, world, player):
+    """A Drop Portal goes to its owner's builders. Skull Woods' go with its front half when it splits (that half holds
+    the destination portal opening Skull Back's forest); Hyrule Castle's may sit in either Hyrule Castle builder."""
+    owner = drop_owner(world, player, drop.region)
+    if owner == 'Skull Woods':
         return ['Skull Woods Front'] if 'Skull Woods Front' in dungeon_map else ['Skull Woods']
-    return [b for b in ['Hyrule Castle', 'Hyrule Castle Sewers', 'Hyrule Castle Dungeon'] if b in dungeon_map]
+    if owner == 'Hyrule Castle':
+        return [b for b in ['Hyrule Castle', 'Hyrule Castle Sewers', 'Hyrule Castle Dungeon'] if b in dungeon_map]
+    return [b for b in dungeon_aliases[owner] if b in dungeon_map]
 
 
 def cnt_non_bk_locations(sector):

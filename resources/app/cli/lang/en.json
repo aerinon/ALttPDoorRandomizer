@@ -267,6 +267,11 @@
       "crossed: Door types are redistributed across all dungeons",
       "chaos:   Door types are redistributed across all dungeons with randomized totals"
     ],
+    "dungeon_entrances" : [
+      "Dungeon Entrance Distribution (default: %(default)s)",
+      "vanilla: Each dungeon keeps its vanilla entrances",
+      "free:    Entrances may belong to another dungeon in the same door shuffle pool"
+    ],
     "trap_door_mode" : [
       "Trap Door Removal (default: %(default)s)",
       "vanilla:  No trap door removal",

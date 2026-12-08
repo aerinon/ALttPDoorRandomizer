@@ -9,7 +9,7 @@ def world(bigkeyshuffle=False, pottery='none'):
 
 
 class TestBigKeyLobbies(unittest.TestCase):
-    """A split builder may use a bk_shuffle_req lobby (e.g. Desert Tiles 2 SE), as Transitivity's valid_portal allows."""
+    """A split builder may use a bk_shuffle_req lobby (e.g. Desert Tiles 2 SE), as Transitivity's primary_lobby allows."""
 
     def test_split_builder(self):
         self.assertTrue(bk_shuffle_lobbies_allowed(SimpleNamespace(split_flag=True), world(), 1))

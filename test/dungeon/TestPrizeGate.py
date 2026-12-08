@@ -3,7 +3,7 @@ import unittest
 
 import Main
 from CLI import parse_cli
-from KeyDoorShuffle import prize_gate
+from KeyDoorShuffle import prize_gate, self_gating_prizes
 from source.classes.BabelFish import BabelFish
 
 
@@ -47,8 +47,13 @@ class TestPrizeGate(unittest.TestCase):
             with self.subTest(entrance=name):
                 self.assertIsNone(prize_gate(self.world.get_entrance(name, 1), 'Turtle Rock', False))
 
-    def test_turtle_rock_layout_is_prize_relevant(self):
-        self.assertEqual('GT', self.world.key_layout[1]['Turtle Rock'].prize_relevant)
+    def test_turtle_rock_refuses_the_prizes_its_gate_needs(self):
+        """Key logic treats the gated start as open, because Turtle Rock never holds a prize the tower entrance needs."""
+        refused = self_gating_prizes(self.world, 1).get('Turtle Rock', set())
+        if int(self.world.crystals_needed_for_gt[1]) >= 7:
+            self.assertEqual({f'Crystal {i}' for i in range(1, 8)}, refused)
+        else:
+            self.assertEqual(set(), refused)
 
 
 if __name__ == '__main__':

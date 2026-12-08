@@ -1536,7 +1536,8 @@ def standard_rules(world, player):
     # these are because of rails
     if world.shuffle[player] != 'vanilla':
         # where ever these happen to be
-        for portal_name in ['Hyrule Castle East', 'Hyrule Castle West']:
+        from source.dungeon.DungeonEntrances import escape_exits
+        for portal_name in escape_exits(world, player):
             entrance = world.get_portal(portal_name, player).door.entrance
             set_rule(entrance, lambda state: state.has('Zelda Delivered', player))
     set_rule(world.get_entrance('Sanctuary Exit', player), lambda state: state.has('Zelda Delivered', player))

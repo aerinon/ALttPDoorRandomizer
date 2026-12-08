@@ -1,0 +1,5 @@
+# intensity 2 with open edges kept vanilla
+doors:
+  1:
+    intensity:
+      edges: none

@@ -8,8 +8,8 @@ from BaseClasses import CrystalBarrier, DoorType, Hook, RegionType, Sector, Port
 from BaseClasses import hook_from_door, flooded_keys
 from Regions import dungeon_events, flooded_keys_reverse
 from source.dungeon.DropPortals import drop_parent_region, is_drop_portal, is_escape_builder, is_lobby_portal
-from source.dungeon.DropPortals import region_overworld_side, sector_drop_portals
-from source.dungeon.DungeonGenerationCommon import GenerationException, TransitivityUndecided
+from source.dungeon.DropPortals import landing_only_by_hole, region_overworld_side, sector_drop_portals
+from source.dungeon.DungeonGenerationCommon import GenerationException, TransitivityUndecided, is_blind_escort_door
 from source.dungeon.DungeonGenTransitivity import do_transitivity_check, find_transitivity_solution
 from source.dungeon.DungeonGenSectorDesc import SectorDescriptor
 
@@ -71,7 +71,7 @@ def determine_entrance_regions(builder, flags, world, player):
     master_door_list = []
     for sector in builder.sectors:
         for d in sector.outstanding_doors:
-            if d.portalAble and d.roomIndex not in taken_rooms:
+            if d.portalAble and d.roomIndex not in taken_rooms and not is_blind_escort_door(d, world, player):
                 master_door_list.append(d)
 
     # primary candidates
@@ -106,11 +106,11 @@ def determine_entrance_regions(builder, flags, world, player):
     primary_portal = choose_primary_portal(primary_candidates, try_primary, builder.name)
     non_destination_portals.remove(primary_portal)
 
-    # dead-end-able portals
+    # dead-end-able portals: the primary's lobby is a way to the big key, so these may need it (bk_shuffle_req)
     for portal in non_destination_portals:
         if not portal.assigned:
             candidates = find_portal_candidates(master_door_list, v_traps, False, True,
-                                                standard=hc_flag, rupee_bow=rupee_bow_flag, bk_shuffle=bk_shuffle)
+                                                standard=hc_flag, rupee_bow=rupee_bow_flag, bk_shuffle=True)
             candidate = assign_portal_candidate(builder, candidates, entrance_regions, master_door_list, portal, flags)
             if candidate.deadEnd:
                 if candidate.passage:
@@ -125,8 +125,9 @@ def determine_entrance_regions(builder, flags, world, player):
 
 def add_drop_entrances(entrance_regions, builder, std_flag, world, player):
     """Adds each hole's Drop Portal whose overworld side is reachable (gated ones open during exploration)."""
-    if not is_escape_builder(builder.name, std_flag):
-        for region in (r for s in builder.sectors for r in sector_drop_portals(s)):
+    escape = is_escape_builder(builder.name, std_flag)
+    for region in (r for s in builder.sectors for r in sector_drop_portals(s)):
+        if not escape or landing_only_by_hole(region, builder.sectors):
             parent_region = drop_parent_region(region)
             if parent_region is not None and parent_region.name not in world.inaccessible_regions[player]:
                 entrance_regions.append(region)
@@ -134,11 +135,11 @@ def add_drop_entrances(entrance_regions, builder, std_flag, world, player):
 
 
 def bk_shuffle_lobbies_allowed(builder, world, player):
-    """Whether a lobby that needs the big key to be placeable anywhere (bk_shuffle_req) may hold a portal."""
+    """Whether a lobby that needs the big key to be placeable anywhere (bk_shuffle_req) may hold the primary portal."""
     return (world.bigkeyshuffle[player]  # big key can be anywhere
             or world.pottery[player] not in ['none', 'cave']  # pottery item can have the big key
             or world.door_type_mode[player] in ['big', 'all', 'chaos']  # big key doors are shuffled
-            or builder.split_flag)  # as in Transitivity's valid_portal
+            or builder.split_flag)  # as in Transitivity's primary_lobby
 
 
 def choose_primary_portal(primary_candidates, try_portal, builder_name):
@@ -573,8 +574,10 @@ def valid_path(builder, starting_regions, target, valid_doors, proposed_map, all
     start = ExplorationState(dungeon=builder.name)
     bk_relevant = (world.door_type_mode[player] == 'original' and not world.bigkeyshuffle[player] and not builder.split_flag) or bk_special
     start.big_key_special = bk_special
+    # the escape can't leave the castle (rain state), so its paths stay inside
+    escape = is_escape_builder(builder.name, world.mode[player] == 'standard')
     original_state = extend_reachable_state_lenient(starting_regions, start, proposed_map, all_regions,
-                                                    valid_doors, bk_relevant, world, player)
+                                                    valid_doors, bk_relevant, world, player, overworld=not escape)
 
     for exp_door in original_state.unattached_doors:
         if not exp_door.door.blocked or exp_door.door.trapFlag != 0:
@@ -838,10 +841,6 @@ class ExplorationState(object):
         self.dungeon = dungeon
         self.pinball_used = False
 
-        self.prize_door_set = {}
-        self.prize_doors = []
-        self.prize_doors_opened = False
-
     def copy(self):
         ret = ExplorationState(dungeon=self.dungeon)
         ret.unattached_doors = list(self.unattached_doors)
@@ -868,10 +867,6 @@ class ExplorationState(object):
         ret.non_door_entrances = list(self.non_door_entrances)
         ret.dungeon = self.dungeon
         ret.pinball_used = self.pinball_used
-
-        ret.prize_door_set = dict(self.prize_door_set)
-        ret.prize_doors = list(self.prize_doors)
-        ret.prize_doors_opened = self.prize_doors_opened
         return ret
 
     def next_avail_door(self):
@@ -915,8 +910,6 @@ class ExplorationState(object):
                 if location.name in flooded_keys_reverse.keys() and self.location_found(
                         flooded_keys_reverse[location.name]):
                     self.perform_event(flooded_keys_reverse[location.name], key_region)
-                if '- Prize' in location.name:
-                    self.prize_received = True
 
     def flooded_key_check(self, location):
         if location.name not in flooded_keys.keys():
@@ -1236,7 +1229,7 @@ def extend_reachable_state_improved(search_regions, state, proposed_map, all_reg
 
 # bk_relevant means the big key doors need to be checks
 def extend_reachable_state_lenient(search_regions, state, proposed_map, all_regions, valid_doors, bk_relevant,
-                                   world, player):
+                                   world, player, overworld=True):
     local_state = state.copy()
     for region in search_regions:
         local_state.visit_region(region, bk_relevant=bk_relevant)
@@ -1253,6 +1246,8 @@ def extend_reachable_state_lenient(search_regions, state, proposed_map, all_regi
         connect_region = proposed_target(explorable_door.door, proposed_map, world, player)
         if connect_region is not None:
             if (valid_region_to_explore_in_regions(connect_region, all_regions, world, player)
+                    and (overworld or connect_region.type == RegionType.Dungeon
+                         or escape_ledge(connect_region, world, player))
                     and not local_state.visited(connect_region)):
                 local_state.visit_region(connect_region, bk_relevant=bk_relevant)
                 if world.trap_door_mode[player] == 'vanilla':
@@ -1271,13 +1266,18 @@ def special_big_key_found(state):
     return False
 
 
+def escape_ledge(region, world, player):
+    """The ledge is safe during the escape only with vanilla entrances."""
+    return (region.name == 'Hyrule Castle Ledge' and world.mode[player] == 'standard'
+            and world.shuffle[player] == 'vanilla')
+
+
 def valid_region_to_explore_in_regions(region, all_regions, world, player):
     if region is None:
         return False
     return ((region.type == RegionType.Dungeon and region in all_regions)
             or region.name in world.inaccessible_regions[player]
-            or (region.name == 'Hyrule Castle Ledge' and world.mode[player] == 'standard'
-                and world.shuffle[player] == 'vanilla'))  # the ledge is safe during the escape only with vanilla entrances
+            or escape_ledge(region, world, player))
 
 
 def valid_region_to_explore(region, name, world, player):
@@ -1285,8 +1285,7 @@ def valid_region_to_explore(region, name, world, player):
         return False
     return ((region.type == RegionType.Dungeon and region.dungeon and region.dungeon.name in name)
             or region.name in world.inaccessible_regions[player]
-            or (region.name == 'Hyrule Castle Ledge' and world.mode[player] == 'standard'
-                and world.shuffle[player] == 'vanilla'))  # the ledge is safe during the escape only with vanilla entrances
+            or escape_ledge(region, world, player))
 
 
 def get_doors(world, region, player):

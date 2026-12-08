@@ -352,10 +352,6 @@ def valid_key_placement(item, location, key_pool, collection_state, world):
         if key_logic.new_logic:  # shouldn't need to check in this case?
             return True
         unplaced_keys = len([x for x in key_pool if x.name == key_logic.small_key_name and x.player == item.player])
-        prize_loc = None
-        if key_logic.prize_location:
-            prize_loc = world.get_location(key_logic.prize_location, location.player)
-        cr_count = world.crystals_needed_for_gt[location.player]
         wild_keys = world.keyshuffle[item.player] != 'none'
         if wild_keys:
             reached_keys = {x for x in collection_state.locations_checked
@@ -365,7 +361,7 @@ def valid_key_placement(item, location, key_pool, collection_state, world):
         self_locking_keys = sum(1 for d, rule in key_logic.door_rules.items() if rule.allow_small
                                 and rule.small_location.item and rule.small_location.item.name == key_logic.small_key_name)
         return key_logic.check_placement(unplaced_keys, wild_keys, reached_keys, self_locking_keys,
-                                         location if item.bigkey else None,  prize_loc, cr_count)
+                                         location if item.bigkey else None)
     else:
         return not item.is_inside_dungeon_item(world)
 

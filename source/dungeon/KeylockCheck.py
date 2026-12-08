@@ -74,7 +74,7 @@ def find_keylock(key_layout, world, player):
         if isinstance(door, tuple):
             pairs[door[0]], pairs[door[1]] = door[1], door[0]
     queue = deque(c for c in counters.values()
-                  if c.used_keys == 0 and not c.big_key_opened and not c.prize_doors_opened)
+                  if c.used_keys == 0 and not c.big_key_opened)
     seen = set()
     while queue:
         counter = queue.popleft()
@@ -94,7 +94,7 @@ def find_keylock(key_layout, world, player):
             if door.bigKey or door in key_layout.key_logic.bk_doors:
                 if counter.big_key_opened or not big:
                     continue
-                child = find_counter_hint(opened, True, key_layout, counter.prize_doors_opened)
+                child = find_counter_hint(opened, True, key_layout)
             elif door in key_layout.flat_prop:
                 if smalls <= counter.used_keys:
                     continue
@@ -103,9 +103,9 @@ def find_keylock(key_layout, world, player):
                     opened[door.dest] = None
                 if door in pairs:
                     opened[pairs[door]] = None
-                child = find_counter_hint(opened, counter.big_key_opened, key_layout, counter.prize_doors_opened)
-            else:  # a prize door: the prize comes eventually
-                child = find_counter_hint(opened, counter.big_key_opened, key_layout, True)
+                child = find_counter_hint(opened, counter.big_key_opened, key_layout)
+            else:
+                continue
             if child is not None and child is not counter:
                 moves.append(child)
         if not moves:

@@ -30,8 +30,6 @@ class KeyLayout(object):
         self.item_locations = set()
 
         self.found_doors = set()
-        self.prize_relevant = None
-        self.prize_can_lock = None  # if true, then you may need to beat the bo
         # bk special?
         # bk required? True if big chests or big doors exists
 
@@ -42,7 +40,6 @@ class KeyLayout(object):
         self.max_chests = calc_max_chests(builder, self, world, player)
         self.all_locations = set()
         self.item_locations = set()
-        self.prize_relevant = None
 
     def print_proposal(self, logger):
         for door in self.proposal:
@@ -71,15 +68,13 @@ class KeyLogic(object):
         self.outside_keys_locations = set()
         self.dungeon = dungeon_name
         self.sm_doors = {}
-        self.prize_location = None
         self.chest_counting = False  # door numbers count chest keys only, drops excluded
         self.new_logic = None
 
-    def check_placement(self, unplaced_keys, wild_keys, reached_keys, self_locking_keys,
-                        big_key_loc=None, prize_loc=None, cr_count=7):
+    def check_placement(self, unplaced_keys, wild_keys, reached_keys, self_locking_keys, big_key_loc=None):
         for rule in self.placement_rules:
             if not rule.is_satisfiable(self.outside_keys_locations, wild_keys, reached_keys, self_locking_keys,
-                                       unplaced_keys, big_key_loc, prize_loc, cr_count):
+                                       unplaced_keys, big_key_loc):
                 return False
             if big_key_loc:
                 for rule_a, rule_b in itertools.combinations(self.placement_rules, 2):
@@ -138,7 +133,6 @@ class PlacementRule(object):
         self.check_locations_wo_bk = None
         self.bk_relevant = True
         self.key_reduced = False
-        self.prize_relevance = None
 
     def contradicts(self, rule, unplaced_keys, big_key_loc):
         bk_blocked = big_key_loc in self.bk_conditional_set if self.bk_conditional_set else False
@@ -174,14 +168,7 @@ class PlacementRule(object):
         return False
 
     def is_satisfiable(self, outside_keys_locations, wild_keys, reached_keys, self_locking_keys, unplaced_keys,
-                       big_key_loc, prize_location, cr_count):
-        if self.prize_relevance and prize_location:
-            if self.prize_relevance == 'BigBomb':
-                 if prize_location.item.name not in ['Crystal 5', 'Crystal 6']:
-                     return True
-            elif self.prize_relevance == 'GT':
-                if 'Crystal' not in prize_location.item.name or cr_count < 7:
-                    return True
+                       big_key_loc):
         bk_blocked = False
         if self.bk_conditional_set:
             for loc in self.bk_conditional_set:
@@ -234,8 +221,6 @@ class KeyCounter(object):
         self.important_location = False
         self.other_locations = {}
         self.important_locations = {}
-        self.prize_doors_opened = False
-        self.prize_received = False
         self.state_ref = None
 
     def used_smalls_loc(self, reserve=0):
@@ -295,13 +280,12 @@ def analyze_dungeon(key_layout, world, player):
     find_bk_locked_sections(key_layout, world, player)
     key_logic.bk_chests.update(find_big_chest_locations(key_layout.all_chest_locations))
     key_logic.bk_chests.update(find_big_key_locked_locations(key_layout.all_chest_locations))
-    key_logic.prize_location = dungeon_table[key_layout.sector.name].prize
     if world.keyshuffle[player] == 'universal' and world.mode[player] != 'standard':
         return
 
-    original_key_counter = find_counter({}, False, key_layout, False)
+    original_key_counter = find_counter({}, False, key_layout)
     if key_layout.big_key_special and forced_big_key_avail(original_key_counter.other_locations) is not None:
-        original_key_counter = find_counter({}, True, key_layout, False)
+        original_key_counter = find_counter({}, True, key_layout)
     queue = deque([(None, original_key_counter)])
     doors_completed = set()
     visited_cid = set()
@@ -335,7 +319,6 @@ def analyze_dungeon(key_layout, world, player):
                 child_queue.append((child, odd_counter, empty_flag))
         while len(child_queue) > 0:
             child, odd_counter, empty_flag = child_queue.popleft()
-            prize_flag = key_counter.prize_doors_opened
             if child in key_layout.flat_prop and child not in doors_completed:
                 best_counter = find_best_counter(child, key_layout, odd_counter, False, empty_flag)
                 rule = create_rule(best_counter, key_counter, world, player)
@@ -343,10 +326,8 @@ def analyze_dungeon(key_layout, world, player):
                 check_for_self_lock_key(rule, child, best_counter, key_layout, world, player)
                 bk_restricted_rules(rule, child, odd_counter, empty_flag, key_counter, key_layout, world, player)
                 key_logic.door_rules[child.name] = rule
-            elif not child.bigKey and child not in doors_completed:
-                prize_flag = True
             doors_completed.add(child)
-            next_counter = find_next_counter(child, key_counter, key_layout, prize_flag)
+            next_counter = find_next_counter(child, key_counter, key_layout)
             ctr_id = cid(next_counter, key_layout)
             if ctr_id not in visited_cid:
                 queue.append((child, next_counter))
@@ -368,8 +349,6 @@ def create_exhaustive_placement_rules(key_layout, world, player):
     key_logic = key_layout.key_logic
     max_ctr = find_max_counter(key_layout)
     for code, key_counter in key_layout.key_counters.items():
-        if skip_key_counter_due_to_prize(key_layout, key_counter):
-            continue  # we have the prize, we are not concerned about this case
         accessible_loc = set()
         accessible_loc.update(key_counter.free_locations)
         accessible_loc.update(key_counter.key_only_locations)
@@ -399,20 +378,11 @@ def create_exhaustive_placement_rules(key_layout, world, player):
                 rule.bk_conditional_set = blocked_loc
                 rule.needed_keys_wo_bk = min_keys
                 rule.check_locations_wo_bk = set(filter_big_chest(accessible_loc))
-                rule.prize_relevance = key_layout.prize_relevant if rule_prize_relevant(key_counter) else None
             if valid_rule:
                 key_logic.placement_rules.append(rule)
                 adjust_locations_rules(key_logic, rule, accessible_loc, key_layout, key_counter, max_ctr)
     refine_placement_rules(key_layout, max_ctr)
     refine_location_rules(key_layout)
-
-
-def rule_prize_relevant(key_counter):
-    return not key_counter.prize_doors_opened and not key_counter.prize_received
-
-
-def skip_key_counter_due_to_prize(key_layout, key_counter):
-    return key_layout.prize_relevant and key_counter.prize_received and not key_counter.prize_doors_opened
 
 
 def placement_self_lock_adjustment(rule, max_ctr, blocked_loc, ctr, world, player):
@@ -510,7 +480,7 @@ def refine_placement_rules(key_layout, max_ctr):
                 if rule.needed_keys_wo_bk == 0:
                     rules_to_remove[rule] = None
                 if len(rule.check_locations_wo_bk) < rule.needed_keys_wo_bk or rule.needed_keys_wo_bk > key_layout.max_chests:
-                    if not rule.prize_relevance and len(rule.bk_conditional_set) > 0:
+                    if len(rule.bk_conditional_set) > 0:
                         key_logic.bk_restricted.update(rule.bk_conditional_set)
                         rules_to_remove[rule] = None
                         changed = True  # impossible for bk to be here, I think
@@ -766,7 +736,7 @@ def find_worst_counter(door, odd_counter, key_counter, key_layout, skip_bk):  # 
         for new_door in door_set:
             proposed_doors = {**opened_doors, **dict.fromkeys([new_door, new_door.dest])}
             bk_open = bk_opened or new_door.bigKey
-            new_counter = find_counter(proposed_doors, bk_open, key_layout, key_counter.prize_doors_opened)
+            new_counter = find_counter(proposed_doors, bk_open, key_layout)
             bk_open = new_counter.big_key_opened
             if not new_door.bigKey and progressive_ctr(new_counter, last_counter) and relative_empty_counter_2(odd_counter, new_counter):
                 ignored_doors.add(new_door)
@@ -818,7 +788,7 @@ def key_wasted(new_door, old_door, old_counter, new_counter, key_layout, world, 
         for new_child in new_children:
             proposed_doors = {**opened_doors, **dict.fromkeys([new_child, new_child.dest])}
             bk_open = bk_opened or new_door.bigKey
-            new_counter = find_counter(proposed_doors, bk_open, key_layout, current_counter.prize_doors_opened)
+            new_counter = find_counter(proposed_doors, bk_open, key_layout)
             if key_wasted(new_child, old_door, current_counter, new_counter, key_layout, world, player):
                 wasted_keys += 1
             if new_avail - wasted_keys < old_avail:
@@ -826,7 +796,7 @@ def key_wasted(new_door, old_door, old_counter, new_counter, key_layout, world, 
     return False
 
 
-def find_next_counter(new_door, old_counter, key_layout, prize_flag=None):
+def find_next_counter(new_door, old_counter, key_layout):
     prop_doors = next((item_or_tuple for item_or_tuple in key_layout.proposal
                        if new_door == item_or_tuple or (isinstance(item_or_tuple, tuple) and new_door in item_or_tuple)), None)
     if prop_doors:
@@ -835,8 +805,7 @@ def find_next_counter(new_door, old_counter, key_layout, prize_flag=None):
     else:
         proposed_doors = {**old_counter.open_doors}
     bk_open = old_counter.big_key_opened or new_door.bigKey
-    prize_flag = prize_flag if prize_flag else old_counter.prize_doors_opened
-    return find_counter(proposed_doors, bk_open, key_layout, prize_flag)
+    return find_counter(proposed_doors, bk_open, key_layout)
 
 
 def check_special_locations(locations):
@@ -922,7 +891,7 @@ def open_all_counter(parent_counter, key_layout, world, player, door=None, skipB
         if len(doors_to_open.keys()) > 0:
             proposed_doors = {**proposed_doors, **doors_to_open}
             bk_hint = counter.big_key_opened or any(d.bigKey for d in doors_to_open.keys())
-            counter = find_counter(proposed_doors, bk_hint, key_layout, True)
+            counter = find_counter(proposed_doors, bk_hint, key_layout)
             changed = True
     return counter
 
@@ -943,7 +912,7 @@ def open_some_counter(parent_counter, key_layout, ignored_doors):
             bk_hint = counter.big_key_opened
             for d in doors_to_open.keys():
                 bk_hint = bk_hint or d.bigKey
-            counter = find_counter(proposed_doors, bk_hint, key_layout, parent_counter.prize_doors_opened)
+            counter = find_counter(proposed_doors, bk_hint, key_layout)
             changed = True
     return counter
 
@@ -1032,13 +1001,6 @@ def open_a_door(door, child_state, flat_proposal, world, player):
         child_state.avail_doors.extend(child_state.big_doors)
         child_state.opened_doors.extend(set([d.door for d in child_state.big_doors]))
         child_state.big_doors.clear()
-    elif door in child_state.prize_door_set:
-        child_state.prize_doors_opened = True
-        for exp_door in child_state.prize_doors:
-            new_region = exp_door.door.entrance.parent_region
-            child_state.visit_region(new_region, key_checks=True)
-            child_state.add_all_doors_check_keys(new_region, flat_proposal, world, player)
-        child_state.prize_doors.clear()
     else:
         child_state.opened_doors.append(door)
         doors_to_open = [x for x in child_state.small_doors if x.door == door]
@@ -1096,7 +1058,7 @@ def count_unique_small_doors(key_counter, proposal):
 
 
 def exist_relevant_big_doors(key_counter, key_layout):
-    bk_counter = find_counter(key_counter.open_doors, True, key_layout, key_counter.prize_doors_opened, False)
+    bk_counter = find_counter(key_counter.open_doors, True, key_layout, False)
     if bk_counter is not None:
         diff = dict_difference(bk_counter.free_locations, key_counter.free_locations)
         if len(diff) > 0:
@@ -1518,16 +1480,23 @@ def save_quit_start(world, player, builder):
     return sanctuary.dungeon is not None and sanctuary.dungeon.name == builder.name
 
 
-def prize_relevance(key_layout, dungeon_entrance, is_atgt_swapped):
-    if len(key_layout.start_regions) > 1 and dungeon_entrance and dungeon_table[key_layout.key_logic.dungeon].prize:
-        return prize_gate(dungeon_entrance, key_layout.key_logic.dungeon, is_atgt_swapped)
-    return None
-
-
-def prize_relevance_sig2(start_regions, d_name, dungeon_entrance, is_atgt_swapped):
-    if len(start_regions) > 1 and dungeon_entrance and dungeon_table[d_name].prize:
-        return prize_gate(dungeon_entrance, d_name, is_atgt_swapped)
-    return None
+def self_gating_prizes(world, player):
+    """Per dungeon, the prizes it must not hold: those a prize gate (Pyramid Fairy, GT) before one of its starts
+    needs."""
+    atgt_swapped = world.is_atgt_swapped(player)
+    all_crystals = {f'Crystal {i}' for i in range(1, 8)}
+    refused = {}
+    for name, key_layout in world.key_layout[player].items():
+        if name not in dungeon_table or not dungeon_table[name].prize:
+            continue
+        for region in key_layout.start_regions:
+            dungeon_entrance, _ = find_outside_connection(region)
+            gate = prize_gate(dungeon_entrance, name, atgt_swapped) if dungeon_entrance else None
+            if gate == 'BigBomb':
+                refused.setdefault(name, set()).update({'Crystal 5', 'Crystal 6'})
+            elif gate == 'GT' and int(world.crystals_needed_for_gt[player]) >= 7:
+                refused.setdefault(name, set()).update(all_crystals)
+    return refused
 
 
 def prize_gate(dungeon_entrance, dungeon_name, is_atgt_swapped):
@@ -1589,15 +1558,8 @@ def validate_bk_layout(proposal, builder, start_regions, world, player):
     state = ExplorationState(dungeon=builder.name)
     state.big_key_special = bk_special
     for region in start_regions:
-        dungeon_entrance, portal_door = find_outside_connection(region)
-        prize_relevant_flag = prize_relevance_sig2(start_regions, builder.name, dungeon_entrance, world.is_atgt_swapped(player))
-        if prize_relevant_flag:
-            state.append_door_to_list(portal_door, state.prize_doors)
-            state.prize_door_set[portal_door] = dungeon_entrance
-            # key_layout.prize_relevant = prize_relevant_flag
-        else:
-            state.visit_region(region, key_checks=True)
-            state.add_all_doors_check_big_keys(region, flat_proposal, world, player)
+        state.visit_region(region, key_checks=True)
+        state.add_all_doors_check_big_keys(region, flat_proposal, world, player)
     expand_big_key_state(state, flat_proposal, world, player)
     if bk_special:
         for loc in state.found_locations:
@@ -1620,15 +1582,8 @@ def validate_key_layout(key_layout, world, player):
     state.key_locations = key_layout.max_chests
     state.big_key_special = check_bk_special(key_layout.sector.regions, world, player)
     for region in key_layout.start_regions:
-        dungeon_entrance, portal_door = find_outside_connection(region)
-        prize_relevant_flag = prize_relevance(key_layout, dungeon_entrance, world.is_atgt_swapped(player))
-        if prize_relevant_flag:
-            state.append_door_to_list(portal_door, state.prize_doors)
-            state.prize_door_set[portal_door] = dungeon_entrance
-            key_layout.prize_relevant = prize_relevant_flag
-        else:
-            state.visit_region(region, key_checks=True)
-            state.add_all_doors_check_keys(region, flat_proposal, world, player)
+        state.visit_region(region, key_checks=True)
+        state.add_all_doors_check_keys(region, flat_proposal, world, player)
     return validate_key_layout_sub_loop(key_layout, state, {}, flat_proposal, None, 0, world, player)
 
 
@@ -1655,11 +1610,7 @@ def validate_key_layout_sub_loop(key_layout, state, checked_states, flat_proposa
     smalls_done = not smalls_avail or available_small_locations == 0
     # or not enough_small_locations(state, available_small_locations)
     bk_done = state.big_key_opened or num_bigs == 0 or (available_big_locations == 0 and not found_forced_bk)
-    # prize door should not be opened if the boss is reachable - but not reached yet
-    allow_for_prize_lock = (key_layout.prize_can_lock and
-                            not any(x for x in state.found_locations if '- Prize' in x.name))
-    prize_done = not key_layout.prize_relevant or state.prize_doors_opened or allow_for_prize_lock
-    if smalls_done and bk_done and prize_done:
+    if smalls_done and bk_done:
         return False
     else:
         # todo: pretty sure you should OR these paths together, maybe when there's one location and it can
@@ -1685,20 +1636,6 @@ def validate_key_layout_sub_loop(key_layout, state, checked_states, flat_proposa
             open_a_door(state.big_doors[0].door, state_copy, flat_proposal, world, player)
             if not found_forced_bk:
                 state_copy.used_locations += 1
-            code = validate_id(state_copy, flat_proposal)
-            if code not in checked_states.keys():
-                valid = validate_key_layout_sub_loop(key_layout, state_copy, checked_states, flat_proposal,
-                                                     state, available_small_locations, world, player)
-                checked_states[code] = valid
-            else:
-                valid = checked_states[code]
-            if not valid:
-                return False
-        # todo: feel like you only open these if the boss is available???
-        # todo: or if a crystal isn't valid placement on this boss
-        if not state.prize_doors_opened and key_layout.prize_relevant:
-            state_copy = state.copy()
-            open_a_door(next(iter(state_copy.prize_door_set)), state_copy, flat_proposal, world, player)
             code = validate_id(state_copy, flat_proposal)
             if code not in checked_states.keys():
                 valid = validate_key_layout_sub_loop(key_layout, state_copy, checked_states, flat_proposal,
@@ -1745,39 +1682,6 @@ def enough_small_locations(state, avail_small_loc):
         if door not in unique_d_set and door.dest not in unique_d_set:
             unique_d_set.add(door)
     return avail_small_loc >= len(unique_d_set)
-
-
-def determine_prize_lock(key_layout, world, player):
-    if world.logic[player] == 'nologic' or (world.keyshuffle[player] == 'universal' and
-       (world.mode[player] != 'standard' or key_layout.sector.name != 'Hyrule Castle')):
-        return  # done, doesn't matter what
-    flat_proposal = key_layout.flat_prop
-    state = ExplorationState(dungeon=key_layout.sector.name)
-    state.key_locations = key_layout.max_chests
-    state.big_key_special = check_bk_special(key_layout.sector.regions, world, player)
-    prize_lock_possible = False
-    for region in key_layout.start_regions:
-        dungeon_entrance, portal_door = find_outside_connection(region)
-        prize_relevant_flag = prize_relevance(key_layout, dungeon_entrance, world.is_atgt_swapped(player))
-        if prize_relevant_flag:
-            state.append_door_to_list(portal_door, state.prize_doors)
-            state.prize_door_set[portal_door] = dungeon_entrance
-            key_layout.prize_relevant = prize_relevant_flag
-            prize_lock_possible = True
-        else:
-            state.visit_region(region, key_checks=True)
-            state.add_all_doors_check_keys(region, flat_proposal, world, player)
-    if not prize_lock_possible:
-        return  # done, no prize entrances to worry about
-    expand_key_state(state, flat_proposal, world, player)
-    while len(state.small_doors) > 0 or len(state.big_doors) > 0:
-        if len(state.big_doors) > 0:
-            open_a_door(state.big_doors[0].door, state, flat_proposal, world, player)
-        elif len(state.small_doors) > 0:
-            open_a_door(state.small_doors[0].door, state, flat_proposal, world, player)
-        expand_key_state(state, flat_proposal, world, player)
-    if any(x for x in state.found_locations if '- Prize' in x.name):
-        key_layout.prize_can_lock = True
 
 
 def cnt_avail_small_locations(free_locations, key_only, state, key_layout, world, player):
@@ -1834,25 +1738,18 @@ def initial_key_state(key_layout, world, player):
             if location.forced_big_key():
                 state.big_key_special = True
     for region in key_layout.start_regions:
-        dungeon_entrance, portal_door = find_outside_connection(region)
-        prize_relevant_flag = prize_relevance(key_layout, dungeon_entrance, world.is_atgt_swapped(player))
-        if prize_relevant_flag and not getattr(key_layout, 'open_prize_lobbies', False):
-            state.append_door_to_list(portal_door, state.prize_doors)
-            state.prize_door_set[portal_door] = dungeon_entrance
-            key_layout.prize_relevant = prize_relevant_flag
-        else:
-            state.visit_region(region, key_checks=True)
-            state.add_all_doors_check_keys(region, flat_set, world, player)
+        state.visit_region(region, key_checks=True)
+        state.add_all_doors_check_keys(region, flat_set, world, player)
     expand_key_state(state, flat_set, world, player)
     return state, flat_set
 
 
 def create_full_key_counter(key_layout, world, player):
-    """The counter with every key door, big key door and prize door open. Its locations are those all of
+    """The counter with every key door and big key door open. Its locations are those all of
     create_key_counters' counters cover, found without enumerating each set of opened doors."""
     state, flat_set = initial_key_state(key_layout, world, player)
-    while state.small_doors or state.big_doors or state.prize_doors:
-        door = unique_doors(state.small_doors + state.big_doors + state.prize_doors)[0]
+    while state.small_doors or state.big_doors:
+        door = unique_doors(state.small_doors + state.big_doors)[0]
         open_a_door(door, state, flat_set, world, player)
         expand_key_state(state, flat_set, world, player)
     return create_key_counter(state, key_layout, world, player)
@@ -1900,9 +1797,6 @@ def child_state_id(door, big_key_door, parent_state, parent_code, bit_positions,
     if big_key_door:
         bits[0] = '1'
         newly_opened = [d.door for d in parent_state.big_doors]
-    elif door in parent_state.prize_door_set:
-        bits[-1] = '1'
-        newly_opened = []
     else:
         newly_opened = [door]
         if door.dest in flat_set and door.type != DoorType.SpiralStairs:
@@ -1913,11 +1807,9 @@ def child_state_id(door, big_key_door, parent_state, parent_code, bit_positions,
     return ''.join(bits)
 
 
-def _state_code(big_key_opened, opened, flat_proposal, prize_door_set, prize_doors_opened):
+def _state_code(big_key_opened, opened, flat_proposal):
     s_id = '1' if big_key_opened else '0'
     s_id += ''.join('1' if d in opened else '0' for d in flat_proposal)
-    if len(prize_door_set) > 0:
-        s_id += '1' if prize_doors_opened else '0'
     return s_id
 
 
@@ -1972,7 +1864,7 @@ def can_open_door_by_counter(door, counter: KeyCounter, layout, world, player):
 
 def create_key_counter(state, key_layout, world, player):
     key_counter = KeyCounter(key_layout.max_chests)
-    key_counter.child_doors.update(dict.fromkeys(unique_doors(state.small_doors+state.big_doors+state.prize_doors)))
+    key_counter.child_doors.update(dict.fromkeys(unique_doors(state.small_doors+state.big_doors)))
     for loc in state.found_locations:
         if important_location(loc, world, player):
             key_counter.important_location = True
@@ -1989,10 +1881,6 @@ def create_key_counter(state, key_layout, world, player):
     key_counter.open_doors.update(dict.fromkeys(state.opened_doors))
     key_counter.used_keys = count_unique_sm_doors(state.opened_doors)
     key_counter.big_key_opened = state.big_key_opened
-    if len(state.prize_door_set) > 0 and state.prize_doors_opened:
-        key_counter.prize_doors_opened = True
-    if any(x for x in key_counter.important_locations if '- Prize' in x.name):
-        key_counter.prize_received = True
     key_counter.state_ref = state
     return key_counter
 
@@ -2041,22 +1929,19 @@ def dict_intersection(dict_a, dict_b):
 
 
 def state_id(state, flat_proposal):
-    return _state_code(state.big_key_opened, set(state.opened_doors), flat_proposal, state.prize_door_set,
-                       state.prize_doors_opened)
+    return _state_code(state.big_key_opened, set(state.opened_doors), flat_proposal)
 
 
 def validate_id(state, flat_proposal):
     s_id = '1' if state.big_key_opened else '0'
     for d in flat_proposal:
         s_id += '1' if d in state.opened_doors else '0'
-    if len(state.prize_door_set) > 0:
-        s_id += '1' if state.prize_doors_opened else '0'
     s_id += str(state.used_locations)
     return s_id
 
 
-def find_counter(opened_doors, bk_hint, key_layout, prize_flag, raise_on_error=True):
-    counter = find_counter_hint(opened_doors, bk_hint, key_layout, prize_flag)
+def find_counter(opened_doors, bk_hint, key_layout, raise_on_error=True):
+    counter = find_counter_hint(opened_doors, bk_hint, key_layout)
     if counter is not None:
         return counter
     more_doors = []
@@ -2065,47 +1950,44 @@ def find_counter(opened_doors, bk_hint, key_layout, prize_flag, raise_on_error=T
         if door.dest not in opened_doors.keys():
             more_doors.append(door.dest)
     if len(more_doors) > len(opened_doors.keys()):
-        counter = find_counter_hint(dict.fromkeys(more_doors), bk_hint, key_layout, prize_flag)
+        counter = find_counter_hint(dict.fromkeys(more_doors), bk_hint, key_layout)
         if counter is not None:
             return counter
     if raise_on_error:
-        cid = counter_id(opened_doors, bk_hint, key_layout.flat_prop, key_layout.prize_relevant, prize_flag)
+        cid = counter_id(opened_doors, bk_hint, key_layout.flat_prop)
         raise Exception(f'Unable to find door permutation. Init CID: {cid}')
     return None
 
 
-def find_counter_hint(opened_doors, bk_hint, key_layout, prize_flag):
-    cid = counter_id(opened_doors, bk_hint, key_layout.flat_prop, key_layout.prize_relevant, prize_flag)
+def find_counter_hint(opened_doors, bk_hint, key_layout):
+    cid = counter_id(opened_doors, bk_hint, key_layout.flat_prop)
     if cid in key_layout.key_counters.keys():
         return key_layout.key_counters[cid]
     if not bk_hint:
-        cid = counter_id(opened_doors, True, key_layout.flat_prop, key_layout.prize_relevant, prize_flag)
+        cid = counter_id(opened_doors, True, key_layout.flat_prop)
         if cid in key_layout.key_counters.keys():
             return key_layout.key_counters[cid]
     return None
 
 
 def find_max_counter(key_layout):
-    max_counter = find_counter_hint(dict.fromkeys(key_layout.found_doors), False, key_layout, True)
+    max_counter = find_counter_hint(dict.fromkeys(key_layout.found_doors), False, key_layout)
     if max_counter is None:
         raise Exception("Max Counter is none - something is amiss")
     if len(max_counter.child_doors) > 0:
-        max_counter = find_counter_hint(dict.fromkeys(key_layout.found_doors), True, key_layout, True)
+        max_counter = find_counter_hint(dict.fromkeys(key_layout.found_doors), True, key_layout)
     return max_counter
 
 
-def counter_id(opened_doors, bk_unlocked, flat_proposal, prize_relevant, prize_flag):
+def counter_id(opened_doors, bk_unlocked, flat_proposal):
     s_id = '1' if bk_unlocked else '0'
     for d in flat_proposal:
         s_id += '1' if d in opened_doors.keys() else '0'
-    if prize_relevant:
-        s_id += '1' if prize_flag else '0'
     return s_id
 
 
 def cid(counter, key_layout):
-    return counter_id(counter.open_doors, counter.big_key_opened, key_layout.flat_prop,
-                      key_layout.prize_relevant, counter.prize_doors_opened)
+    return counter_id(counter.open_doors, counter.big_key_opened, key_layout.flat_prop)
 
 
 # class SoftLockException(Exception):
@@ -2339,20 +2221,9 @@ def validate_key_placement(key_layout, world, player):
         found_locations = set(i for i in counter.free_locations if big_found or "- Big Chest" not in i.name)
         found_keys = sum(1 for i in found_locations if i.item is not None and i.item.name == smallkey_name and i.item.player == player) + \
                      len(counter.key_only_locations) + keys_outside
-        if key_layout.prize_relevant:
-            found_prize = any(x for x in counter.important_locations if '- Prize' in x.name)
-            if not found_prize and dungeon_table[key_layout.sector.name].prize:
-                prize_loc = world.get_location(dungeon_table[key_layout.sector.name].prize, player)
-                if key_layout.prize_relevant == 'BigBomb':
-                    found_prize = prize_loc.item.name not in ['Crystal 5', 'Crystal 6']
-                elif key_layout.prize_relevant == 'GT':
-                    found_prize = 'Crystal' not in prize_loc.item.name or world.crystals_needed_for_gt[player] < 7
-        else:
-            found_prize = False
         can_progress = (not counter.big_key_opened and big_found and any(d.bigKey for d in counter.child_doors)) or \
             found_keys > counter.used_keys and any(not d.bigKey for d in counter.child_doors) or \
-            self_locked_child_door(key_layout, counter) or \
-            (key_layout.prize_relevant and not counter.prize_doors_opened and found_prize)
+            self_locked_child_door(key_layout, counter)
         if not can_progress:
             missing_locations = set(max_counter.free_locations.keys()).difference(found_locations)
             missing_items = [l for l in missing_locations if l.item is None or (l.item.name != smallkey_name and l.item.name != bigkey_name) or "- Boss" in l.name]

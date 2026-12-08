@@ -269,12 +269,13 @@ def sanctuary_needs_light_world(world, player):
 
 
 def handle_non_crossworld_sanctuary(candidate_sectors, dungeon_map, dungeon_pool, global_pole, world, player):
+    from source.dungeon.DungeonEntrances import owned_portals  # DungeonEntrances reads this module's tables
     if sanctuary_needs_light_world(world, player):
         sanc = find_sector('Sanctuary', candidate_sectors)
         if sanc:  # only run if sanc if a candidate
             lw_builders = []
             for name in dungeon_pool:
-                for portal_name in dungeon_portals[name]:
+                for portal_name in owned_portals(world, player, name):
                     if world.get_portal(portal_name, player).light_world:
                         lw_builders.append(dungeon_map[name])
                         break
@@ -594,6 +595,15 @@ class GlobalPolarity:
 # ugly hack for now
 def is_boss_trap(d):
     return ' Boss ' in d.name or ' Agahnim ' in d.name or d.name in ['Skull Spike Corner SW']
+
+
+def is_blind_escort_door(d, world, player):
+    """Thieves Boss's only door when Blind is the boss: the maiden is led from her cell to the boss room inside the
+    dungeon (the stitcher's Blind's Cell -> Thieves Boss path), so that door can't be a portal."""
+    if d.name != 'Thieves Boss SE':
+        return False
+    boss = world.get_dungeon('Thieves Town', player).boss
+    return boss is not None and boss.enemizer_name == 'Blind'
 
 class NeutralizingException(Exception):
     pass

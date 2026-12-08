@@ -125,7 +125,7 @@ def stub_drop_world(assignments):
     terminals = {n: SimpleNamespace(name=n, pitwarp_rom=entries[n]['rom']) for n in entries}
     falls = {p.fall: SimpleNamespace(name=p.fall, pit_terminal=terminals.get(assignments.get(p.region)))
              for p in drop_portals}
-    return SimpleNamespace(get_door=lambda name, player: falls[name]), entries
+    return SimpleNamespace(get_door=lambda name, player: falls[name], entrance_owner={1: {}}), entries
 
 
 class TestWriteDropEntrances(unittest.TestCase):

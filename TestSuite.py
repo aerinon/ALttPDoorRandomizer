@@ -39,6 +39,8 @@ def main(args=None):
             basecommand = f"python DungeonRandomizer.py --door_shuffle {args.dr} --intensity {args.tense} --suppress_rom --spoiler none"
             if args.algorithm:
                 basecommand += f" --dungeon_shuffle_algorithm {args.algorithm} --key_logic_algorithm {key_logic[args.algorithm]}"
+            if args.dungeon_entrances:
+                basecommand += f" --dungeon_entrances {args.dungeon_entrances}"
 
             taskcommand = basecommand + " " + command + mode[1]
 
@@ -123,6 +125,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument('--count', default=0, type=lambda value: max(int(value), 0))
     parser.add_argument('--cpu_threads', default=cpu_threads, type=lambda value: max(int(value), 1))
+    parser.add_argument('--dungeon_entrances', choices=['vanilla', 'free'], help='passed to every generation')
     parser.add_argument('--help', default=False, action='store_true')
 
     args = parser.parse_args()
@@ -132,6 +135,7 @@ if __name__ == "__main__":
         exit(0)
 
     cpu_threads = args.cpu_threads
+    dungeon_entrances = args.dungeon_entrances
 
     count = args.count
     # [door shuffle, dungeon algorithm (None: default key logic, no generation), seed count, max intensity]
@@ -147,6 +151,7 @@ if __name__ == "__main__":
             args = argparse.Namespace()
             args.dr = dr[0]
             args.algorithm = dr[1]
+            args.dungeon_entrances = dungeon_entrances
             args.tense = tense
             args.count = dr[2]
             s, errors = main(args=args)

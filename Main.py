@@ -1,4 +1,5 @@
 import copy
+from collections import defaultdict
 from itertools import zip_longest
 import json
 import logging
@@ -15,6 +16,7 @@ from Items import ItemFactory
 from KeyDoorShuffle import validate_key_placement
 from source.dungeon.KeylockCheck import find_keylock
 from source.dungeon.DungeonGenLocalSearch import resolve_dungeon_bias
+from source.dungeon.DungeonEntrances import allocate_entrance_owners, free_active, warn_ignored_pins, warn_inactive
 from OverworldGlitchRules import create_owg_connections
 from PotShuffle import shuffle_pots, shuffle_pot_switches
 from Regions import create_regions, create_shops, mark_light_dark_world_regions, create_dungeon_regions, adjust_locations
@@ -111,6 +113,8 @@ def main(args, seed=None, fish=None, progress=None):
         world.seed = ''.join(random.choice(string.ascii_uppercase + string.ascii_lowercase + string.digits) for _ in range(9))
 
     set_world_options(world, args, fish)
+    for player in range(1, world.players + 1):
+        warn_inactive(world, player, bool(args.mystery))
 
     # custom settings - these haven't been promoted to full settings yet
     in_progress_settings = ['force_enemy', 'free_lamp_cone', 'dungeon_bias', 'old_man_sq']
@@ -222,6 +226,10 @@ def main(args, seed=None, fish=None, progress=None):
     for player in range(1, world.players + 1):
         link_overworld(world, player)
         create_dynamic_exits(world, player)
+        if free_active(world, player):
+            allocate_entrance_owners(world, player)
+        else:
+            warn_ignored_pins(world, player)
         link_entrances_new(world, player)
 
     stage("shuffling.prep")
@@ -230,6 +238,7 @@ def main(args, seed=None, fish=None, progress=None):
             link_doors_prep(world, player)
 
     if args.print_custom_yaml:
+        world.settings.record_entrance_owners(world)
         world.settings.record_entrances(world)
     # does this need inaccessible areas calculated?
     create_item_pool_config(world)
@@ -475,6 +484,7 @@ def set_world_options(world, args, fish):
     world.intensity = {player: random.randint(1, 4) if args.intensity[player] == 'random' else int(args.intensity[player]) for player in range(1, world.players + 1)}
     world.door_type_mode = args.door_type_mode.copy()
     world.door_type_distribution = args.door_type_distribution.copy()
+    world.dungeon_entrances = args.dungeon_entrances.copy()
     world.trap_door_mode = args.trap_door_mode.copy()
     world.key_logic_algorithm = {p: key_logic_for(args, p) for p in args.key_logic_algorithm}
     world.decoupledoors = args.decoupledoors.copy()
@@ -578,6 +588,10 @@ def copy_world(world):
     ret.door_self_loops = world.door_self_loops.copy()
     ret.door_type_mode = world.door_type_mode.copy()
     ret.door_type_distribution = world.door_type_distribution.copy()
+    ret.dungeon_entrances = world.dungeon_entrances.copy()
+    ret.entrance_owner = defaultdict(dict, {p: dict(owners) for p, owners in world.entrance_owner.items()})
+    ret.dungeon_spot_size = {p: dict(sizes) for p, sizes in world.dungeon_spot_size.items()}
+    ret.spot_occupant = {p: dict(spots) for p, spots in world.spot_occupant.items()}
     ret.trap_door_mode = world.trap_door_mode.copy()
     ret.key_logic_algorithm = world.key_logic_algorithm.copy()
     ret.aga_randomness = world.aga_randomness.copy()

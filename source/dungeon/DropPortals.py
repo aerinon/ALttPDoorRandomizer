@@ -18,6 +18,7 @@ drop_portals = [
                'Sewers Rat Path Terminal', 0x81, 'Hyrule Castle'),
 ]
 drop_portal_by_region = {p.region: p for p in drop_portals}
+drop_portal_by_landing = {p.landing: p for p in drop_portals}
 
 
 def is_drop_portal(region):
@@ -75,3 +76,13 @@ def portal_overworld_side(portal, world):
 def is_escape_builder(builder_name, std_flag):
     """In standard the escape is walked from inside the castle, so no hole is a way into its builders."""
     return std_flag and builder_name in ['Hyrule Castle Sewers', 'Hyrule Castle Dungeon']
+
+
+def landing_only_by_hole(region, sectors):
+    """Whether a Drop Portal's hole is the only way into some rooms of its sector. The escape never enters by a hole,
+    but such rooms are entered through it once the escape is done, as key logic's later entrances are."""
+    fall = next(ext.door for ext in region.exits if ext.door is not None)
+    for sector in sectors:
+        if region in sector.regions and sector.descriptor is not None:
+            return fall in sector.descriptor.locked_drop_landings
+    return False

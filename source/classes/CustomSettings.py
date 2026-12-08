@@ -9,7 +9,9 @@ from pathlib import Path
 
 import RaceRandom as random
 from BaseClasses import LocationType, DoorType, KeyRuleType
-from source.dungeon.DropPortals import drop_portals
+from source.dungeon.DropPortals import drop_portals, drop_portal_by_region
+from source.dungeon.DungeonEntrances import free_active, vanilla_portal_owner
+from source.dungeon.DungeonGenerationCommon import dungeon_portals
 from source.dungeon.EnemyList import customizer_names
 from source.enemizer.Enemizer import shuffled_rooms
 from source.enemizer.SpriteSheets import did
@@ -132,6 +134,7 @@ class CustomSettings(object):
                 args.intensity[p] = get_setting(settings['intensity'], args.intensity[p])
                 args.door_type_mode[p] = get_setting(settings['door_type_mode'], args.door_type_mode[p])
                 args.door_type_distribution[p] = get_setting(settings['door_type_distribution'], args.door_type_distribution[p])
+                args.dungeon_entrances[p] = get_setting(settings['dungeon_entrances'], args.dungeon_entrances[p])
                 args.trap_door_mode[p] = get_setting(settings['trap_door_mode'], args.trap_door_mode[p])
                 args.key_logic_algorithm[p] = get_setting(settings['key_logic_algorithm'], args.key_logic_algorithm[p])
                 args.decoupledoors[p] = get_setting(settings['decoupledoors'], args.decoupledoors[p])
@@ -303,6 +306,18 @@ class CustomSettings(object):
             return self.get_doors()[player]['pools']
         return None
 
+    def get_entrance_owners(self, player):
+        """Pinned dungeon entrance owners: portal or Drop Portal region -> dungeon."""
+        owners = (self.file_source.get('entrance_owners') or {}).get(player)
+        if not owners:
+            return None
+        for name, dungeon in owners.items():
+            if name not in vanilla_portal_owner and name not in drop_portal_by_region:
+                raise ValueError(f'entrance_owners: unknown portal or drop portal {name}')
+            if dungeon not in dungeon_portals:
+                raise ValueError(f'entrance_owners: unknown dungeon {dungeon} for {name}')
+        return dict(owners)
+
     def get_custom_intensity(self, player):
         if self.get_doors() and 'intensity' in self.get_doors()[player]:
             return self.get_doors()[player]['intensity']
@@ -426,6 +441,7 @@ class CustomSettings(object):
             settings_dict[p]['smaller_dungeon_gen'] = world.smaller_dungeon_gen[p]
             settings_dict[p]['door_type_mode'] = world.door_type_mode[p]
             settings_dict[p]['door_type_distribution'] = world.door_type_distribution[p]
+            settings_dict[p]['dungeon_entrances'] = world.dungeon_entrances[p]
             settings_dict[p]['trap_door_mode'] = world.trap_door_mode[p]
             settings_dict[p]['key_logic_algorithm'] = world.key_logic_algorithm[p]
             settings_dict[p]['decoupledoors'] = world.decoupledoors[p]
@@ -502,6 +518,12 @@ class CustomSettings(object):
                     bosses[dungeon.player][location] = boss.name
         for item in world.precollected_items:
             start_inv[item.player].append(item.name)
+
+    def record_entrance_owners(self, world):
+        self.world_rep['entrance_owners'] = owners = {}
+        for p in self.player_range:
+            if free_active(world, p):
+                owners[p] = dict(world.entrance_owner[p])
 
     def record_enemies(self, world):
         """Enemies and sprite sheets the enemizer chose, so a reload skips the sheet search."""
