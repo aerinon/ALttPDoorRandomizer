@@ -10,6 +10,7 @@
 * Customizer: `old_man_sq` lets save & quit while escorting the lost old man offer Link's House or Sanctuary (`two_options`), or those plus restarting with him (`three_options`). See [Customizer](docs/Customizer.md)
 * Pottery/Drops: pot and enemy drop items picked up in shop rooms, such as the upgrade fairy cave, now count toward the item and dungeon key totals
 * Pit/Warp Shuffle: a warp into the Skull Woods boss room no longer moves Link back to where he warped from when he touches the boss (seen with boss shuffle and Armos Knights)
+* Smaller Dungeon Generation: holes no longer drop into their vanilla rooms in another dungeon; the spoiler and customizer export now record the setting
 * All 1.5.11 fixes
 
 ## Beta Testing
