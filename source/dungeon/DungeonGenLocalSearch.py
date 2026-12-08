@@ -241,6 +241,7 @@ def is_sector_cuttable(sector):
     return (
         all(len(r.locations) == 0 for r in sector.regions)
         and not sector.portals
+        and not sector_drop_portals(sector)  # a hole leads here; cut, it keeps its vanilla landing
         # trying to eliminate more sectors
         # and not sector.c_switch
         # and not sector.blue_barrier

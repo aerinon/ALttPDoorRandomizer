@@ -8,6 +8,7 @@ import Main
 from CLI import parse_cli
 from source.classes.BabelFish import BabelFish
 from source.dungeon.DungeonGenLocalSearch import bias_dungeons, resolve_dungeon_bias
+from source.dungeon.DropPortals import drop_portals
 from source.dungeon.DungeonGenerationCommon import dungeon_portals
 
 crossed = ['--door_shuffle', 'crossed', '--intensity', '3', '--key_logic_algorithm', 'experimental']
@@ -100,6 +101,14 @@ class TestSmallerDungeonGen(unittest.TestCase):
             self.fail(f'no seed in {list(seeds)} generates both ways')
         self.assertTrue(smaller.smaller_dungeon_gen[1])
         self.assertLess(sum(dungeon_sizes(smaller).values()), sum(dungeon_sizes(full).values()))
+
+    def test_drop_portals_kept(self):
+        argv = ['--door_shuffle', 'crossed', '--intensity', '4', '--key_logic_algorithm', 'experimental',
+                '--dungeon_shuffle_algorithm', 'experimental']
+        world = generate(argv, {'smaller_dungeon_gen': 'true'})
+        self.assertIsNotNone(world, f'no seed in {list(seeds)} generates')
+        used = {r.name for builder in world.dungeon_layouts[1].values() for s in builder.sectors for r in s.regions}
+        self.assertEqual([], [p.region for p in drop_portals if p.region not in used])
 
     def test_command_line_flag(self):
         world = generate(crossed + ['--dungeon_shuffle_algorithm', 'experimental', '--smaller_dungeon_gen'])
